@@ -26,6 +26,8 @@ public actor ComRaid {
   private var injectedNotificationCenter: UNUserNotificationCenter?
   /// Injectable Local notification arm/cancel (defaults to `UNUserNotificationCenter`).
   private var localNotificationScheduler: (any LocalNotificationScheduling)?
+  /// Injectable shown-notification removal (defaults to `UNUserNotificationCenter`).
+  private var deliveredNotificationCenter: (any DeliveredNotificationCenter)?
   /// Injectable clock for schedule / timer remaining calculations (tests).
   private var clock: @Sendable () -> Date = { Date() }
   /// Flushes queued ACKs on app foreground (NSE / background helpers flush separately).
@@ -45,8 +47,17 @@ public actor ComRaid {
   /// The latest In-app fetch, run apart from the session recording so a slow network never delays it.
   private var inAppFetchTask: Task<Void, Never>?
 
+  /// Receive, open and token listeners. Process-wide (`RemoteReceiveHub.shared`) outside tests.
+  private let receiveHub: RemoteReceiveHub
+
   public init(notificationCenter: UNUserNotificationCenter? = nil) {
     self.injectedNotificationCenter = notificationCenter
+    self.receiveHub = .shared
+  }
+
+  /// Test seam: an SDK with its own listener hub, so tests running in parallel do not share one.
+  init(receiveHub: RemoteReceiveHub) {
+    self.receiveHub = receiveHub
   }
 
   private var notificationCenter: UNUserNotificationCenter {
@@ -125,7 +136,8 @@ public actor ComRaid {
     clock: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSince1970 },
     scheduleClock: (@Sendable () -> Date)? = nil,
     inAppDisplay: (any InAppDisplay)? = nil,
-    activityRetryDelays: [TimeInterval] = []
+    activityRetryDelays: [TimeInterval] = [],
+    deliveredNotificationCenter: (any DeliveredNotificationCenter)? = nil
   ) throws {
     let trimmedAppId = configuration.appId.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedAppId.isEmpty else {
@@ -147,6 +159,7 @@ public actor ComRaid {
       transport: transport
     )
     self.localNotificationScheduler = localNotificationScheduler
+    self.deliveredNotificationCenter = deliveredNotificationCenter
     replaceActivityTracker(api: api!, retryDelays: activityRetryDelays)
     if let scheduleClock { self.clock = scheduleClock }
     deviceProperties = nil
@@ -182,6 +195,7 @@ public actor ComRaid {
     if let old = activityTracker { Task { await old.cancelAll() } }
     activityTracker = nil
     localNotificationScheduler = nil
+    deliveredNotificationCenter = nil
     clock = { Date() }
     deviceProperties = nil
     externalUserId = nil
@@ -196,7 +210,7 @@ public actor ComRaid {
     inAppListeners = [:]
     inAppTriggers = [:]
     needsInAppForegroundFetch = true
-    RemoteReceiveHub.shared.resetForTests()
+    receiveHub.resetForTests()
   }
 
   /// App foreground entry: drain any ACKs queued while offline / in background.
@@ -252,7 +266,7 @@ public actor ComRaid {
   public func setAPNsDeviceToken(_ tokenData: Data) async {
     await apnsTokenProvider?.setDeviceToken(tokenData)
     if let hex = try? await apnsTokenProvider?.currentToken() {
-      RemoteReceiveHub.shared.notifyTokenRefresh(hex)
+      receiveHub.notifyTokenRefresh(hex)
     }
     if pendingRegisterAfterToken {
       pendingRegisterAfterToken = false
@@ -275,43 +289,43 @@ public actor ComRaid {
    Cold-start tap payload, if any. Cleared after the first successful read.
    */
   public func getInitialNotification() -> RemoteMessageEvent? {
-    RemoteReceiveHub.shared.getInitialNotification()
+    receiveHub.getInitialNotification()
   }
 
   @discardableResult
   public func addForegroundMessageListener(_ listener: @escaping RemoteMessageListener) -> ComRaidListenerToken {
-    RemoteReceiveHub.shared.addForegroundMessageListener(listener)
+    receiveHub.addForegroundMessageListener(listener)
   }
 
   public func removeForegroundMessageListener(_ token: ComRaidListenerToken) {
-    RemoteReceiveHub.shared.removeForegroundMessageListener(token)
+    receiveHub.removeForegroundMessageListener(token)
   }
 
   @discardableResult
   public func addBackgroundMessageListener(_ listener: @escaping RemoteMessageListener) -> ComRaidListenerToken {
-    RemoteReceiveHub.shared.addBackgroundMessageListener(listener)
+    receiveHub.addBackgroundMessageListener(listener)
   }
 
   public func removeBackgroundMessageListener(_ token: ComRaidListenerToken) {
-    RemoteReceiveHub.shared.removeBackgroundMessageListener(token)
+    receiveHub.removeBackgroundMessageListener(token)
   }
 
   @discardableResult
   public func addNotificationOpenedListener(_ listener: @escaping RemoteMessageListener) -> ComRaidListenerToken {
-    RemoteReceiveHub.shared.addNotificationOpenedListener(listener)
+    receiveHub.addNotificationOpenedListener(listener)
   }
 
   public func removeNotificationOpenedListener(_ token: ComRaidListenerToken) {
-    RemoteReceiveHub.shared.removeNotificationOpenedListener(token)
+    receiveHub.removeNotificationOpenedListener(token)
   }
 
   @discardableResult
   public func addTokenRefreshListener(_ listener: @escaping TokenRefreshListener) -> ComRaidListenerToken {
-    RemoteReceiveHub.shared.addTokenRefreshListener(listener)
+    receiveHub.addTokenRefreshListener(listener)
   }
 
   public func removeTokenRefreshListener(_ token: ComRaidListenerToken) {
-    RemoteReceiveHub.shared.removeTokenRefreshListener(token)
+    receiveHub.removeTokenRefreshListener(token)
   }
 
   /**
@@ -319,11 +333,11 @@ public actor ComRaid {
    Receive still never auto-opens; this only mirrors the Android flag.
    */
   public func setBackgroundHandlerRegistered(_ registered: Bool) {
-    RemoteReceiveHub.shared.setBackgroundHandlerRegistered(registered)
+    receiveHub.setBackgroundHandlerRegistered(registered)
   }
 
   public func isBackgroundHandlerRegistered() -> Bool {
-    RemoteReceiveHub.shared.isBackgroundHandlerRegistered()
+    receiveHub.isBackgroundHandlerRegistered()
   }
 
   /**
@@ -342,6 +356,21 @@ public actor ComRaid {
   /// Present from raw APNs-shaped data map (title via `cr_title`).
   public func presentNotification(data: [String: String]) async throws {
     try await presentNotification(RemoteMessageMapper.toEvent(data))
+  }
+
+  /**
+   Remove a shown push from Notification Center. `id` is the receive event's `deliveryId`.
+   Covers pushes the system showed and ones posted with `presentNotification`. Test sends have no
+   delivery id. A blank or unknown id does nothing.
+   */
+  public func removeNotification(id: String) async {
+    let deliveryId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !deliveryId.isEmpty else { return }
+    let center = deliveredNotificationCenter
+      ?? SystemDeliveredNotificationCenter(center: notificationCenter)
+    let identifiers = await center.identifiers(deliveryId: deliveryId)
+    guard !identifiers.isEmpty else { return }
+    center.remove(identifiers: identifiers)
   }
 
   /**
@@ -594,7 +623,7 @@ public actor ComRaid {
       )
     }
     // Delivered ≠ opened: never auto-ACK opened on receive (ADR 0006).
-    RemoteReceiveHub.shared.notifyMessageReceived(
+    receiveHub.notifyMessageReceived(
       RemoteMessageMapper.toEvent(data),
       appInForeground: appInForeground
     )
@@ -646,7 +675,7 @@ public actor ComRaid {
         storageSuiteName: configuration?.storageSuiteName
       )
     }
-    RemoteReceiveHub.shared.notifyNotificationOpened(
+    receiveHub.notifyNotificationOpened(
       RemoteMessageMapper.toEvent(data, actionId: resolvedAction)
     )
   }
@@ -813,7 +842,9 @@ public actor ComRaid {
 
   public func cancel(id: String) throws {
     let currentStore = try configuredStore()
-    requireLocalNotificationScheduler().cancel(id: id)
+    let scheduler = requireLocalNotificationScheduler()
+    scheduler.cancel(id: id)
+    scheduler.removeDelivered(id: id)
     var state = currentStore.read()
     state.schedules.removeAll { $0.notification.id == id }
     if let index = state.timers.firstIndex(where: { $0.id == id }) {
@@ -823,13 +854,20 @@ public actor ComRaid {
     try currentStore.write(state)
   }
 
+  private static let maxCountdownDuration: TimeInterval = 24 * 60 * 60
+
   @discardableResult
   public func startTimer(
     id: String,
     duration: TimeInterval,
-    notification: ComRaidNotification
+    notification: ComRaidNotification,
+    showCountdown: Bool = false
   ) async throws -> ComRaidTimer {
     guard duration.isFinite, duration > 0 else { throw ComRaidError.triggerMustBeInFuture }
+    // iOS draws no countdown, but rejects what Android would reject.
+    guard !showCountdown || duration <= Self.maxCountdownDuration else {
+      throw ComRaidError.invalidDuration("A countdown can be at most 24 hours")
+    }
     let targetDate = clock().addingTimeInterval(duration)
     var adjustedNotification = notification
     adjustedNotification.id = id
@@ -907,6 +945,13 @@ public actor ComRaid {
     }
     guard request.triggerDate.timeIntervalSince1970.isFinite, request.triggerDate > clock() else {
       throw ComRaidError.triggerMustBeInFuture
+    }
+    let notification = request.notification
+    if notification.pinned {
+      guard notification.pinnedDuration > 0,
+            notification.pinnedDuration <= ComRaidNotification.maxPinnedDuration else {
+        throw ComRaidError.invalidDuration("pinnedDuration must be above 0 and at most 24 hours")
+      }
     }
   }
 

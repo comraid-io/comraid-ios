@@ -26,7 +26,7 @@ private enum PushPayloadContractFixtures {
   let contract = try JSONDecoder().decode(PushPayloadContractFile.self, from: data)
   let contractNames = Set(contract.keys.map(\.name))
   #expect(PushPayload.reservedKeys == contractNames)
-  #expect(contractNames.count == 16)
+  #expect(contractNames.count == 25)
 }
 
 /// Seam: `PushPayload.fromUserInfo` → `RemoteMessageMapper.toEvent`.
@@ -39,7 +39,7 @@ private enum PushPayloadContractFixtures {
   .filter { $0.pathExtension == "json" }
   .sorted { $0.lastPathComponent < $1.lastPathComponent }
 
-  #expect(files.count == 10)
+  #expect(files.count == 14)
 
   for file in files {
     let data = try Data(contentsOf: file)
@@ -88,6 +88,11 @@ private func assertEvent(
   #expect(actual.threadId == expected.threadId, "\(golden).threadId")
   #expect(actual.androidChannelId == expected.androidChannelId, "\(golden).androidChannelId")
   #expect(actual.priority == expected.priority, "\(golden).priority")
+  #expect(
+    actual.countdownEndsAt.map(PushPayload.epochMillis) == expected.countdownEndsAt,
+    "\(golden).countdownEndsAt"
+  )
+  #expect(actual.pinnedUntil.map(PushPayload.epochMillis) == expected.pinnedUntil, "\(golden).pinnedUntil")
 
   let actualActions = actual.actions.map { GoldenExpectedAction(id: $0.id, text: $0.text, icon: $0.icon) }
   #expect(actualActions == expected.actions, "\(golden).actions")
@@ -118,6 +123,8 @@ private struct GoldenExpectedEvent: Decodable {
   var threadId: String?
   var androidChannelId: String?
   var priority: String
+  var countdownEndsAt: Int64?
+  var pinnedUntil: Int64?
 }
 
 private struct GoldenExpectedAction: Decodable, Equatable {

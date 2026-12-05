@@ -6,21 +6,17 @@ Vocabulary: **Endpoint** / **Subscription**, `external_user_id`, Identity verifi
 
 Canonical docs: [docs.comraid.io/sdks/ios](https://docs.comraid.io/sdks/ios) (Install · Getting started · Method reference). This README stays at method-reference parity with the public Swift surface.
 
-Package product/module: **`ComRaid`**. CocoaPods: **`pod 'ComRaid'`**.
+Package product/module: **`ComRaid`**.
 
 ## Install
 
-**Swift Package Manager** — add the GitHub package at a SemVer tag with **no `v` prefix** (e.g. `0.1.0`), then import `ComRaid`:
+**Swift Package Manager.** In Xcode, choose **File → Add Package Dependencies** and enter `https://github.com/comraid-io/comraid-ios`. Or in `Package.swift`:
 
 ```swift
-import ComRaid
+.package(url: "https://github.com/comraid-io/comraid-ios", from: "0.1.0")
 ```
 
-**CocoaPods** (same version / tag as the podspec):
-
-```ruby
-pod 'ComRaid', '0.1.0'
-```
+Then `import ComRaid`. Tags have no `v` prefix. New versions are not published to CocoaPods trunk.
 
 ## Getting started
 
@@ -351,6 +347,24 @@ ObjC / RN-friendly open path equivalent to `handleNotificationResponse`.
 
 **Returns:** `Void`
 
+#### Countdown and Pinned Notifications
+
+Countdown Notifications and Pinned Notifications are Android features. **iOS shows an ordinary notification**: no ticking countdown, nothing removed at zero, and pinning is ignored. The SDK still exposes the options on receive events (`countdownEndsAt: Date?`, `pinnedUntil: Date?`, nil when not set) so your app can use them, for example to call `removeNotification(id:)` itself. With a Data-only Notification the values travel through `presentNotification`.
+
+#### `removeNotification(id:)`
+
+```swift
+func removeNotification(id: String) async
+```
+
+Removes a shown push from Notification Center. Works for pushes the system showed and ones posted with `presentNotification`. A blank or unknown id does nothing. The app has to be running to call it.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `id` | `String` | The receive event's `deliveryId` (Test sends have none) |
+
+**Returns:** `Void`
+
 #### `presentNotification(_:)` / `presentNotification(data:)`
 
 ```swift
@@ -505,6 +519,8 @@ func schedule(_ request: ComRaidScheduleRequest) async throws
 
 Schedules a local notification at `triggerDate` and persists it. Trigger must be in the future; notification `id` must be non-empty.
 
+`ComRaidNotification` takes `pinned` (default `false`) and `pinnedDuration` in seconds (default 8 hours). When `pinned` is true the duration must be above 0 and at most 24 hours, else `invalidDuration` is thrown. iOS ignores pinning and shows an ordinary notification.
+
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `request` | `ComRaidScheduleRequest` | `notification` + `triggerDate` |
@@ -531,7 +547,7 @@ Returns persisted schedules whose `triggerDate` is still in the future, sorted a
 func cancel(id: String) throws
 ```
 
-Cancels a pending local schedule (and marks a matching timer cancelled if present).
+Cancels a pending local schedule, removes the Local notification if it is already shown, and marks a matching timer cancelled if present.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -562,7 +578,7 @@ try ComRaid.shared.cancelTimer(id: "focus-1")
 #### `startTimer(id:duration:notification:)`
 
 ```swift
-func startTimer(id: String, duration: TimeInterval, notification: ComRaidNotification) async throws -> ComRaidTimer
+func startTimer(id: String, duration: TimeInterval, notification: ComRaidNotification, showCountdown: Bool = false) async throws -> ComRaidTimer
 ```
 
 Starts a countdown timer that fires a local notification when complete. `duration` must be finite and greater than 0.
@@ -572,6 +588,7 @@ Starts a countdown timer that fires a local notification when complete. `duratio
 | `id` | `String` | Timer id (also forces `notification.id`) |
 | `duration` | `TimeInterval` | Seconds until fire |
 | `notification` | `ComRaidNotification` | Local notification content |
+| `showCountdown` | `Bool` | Android shows a live countdown while the timer runs. iOS shows only the ordinary notification when time is up. When true, `duration` must be at most 24 hours, else `invalidDuration` |
 
 **Returns:** `ComRaidTimer`
 
@@ -798,7 +815,7 @@ Opt this Contact back in.
 | `ComRaidConfiguration` | App ID, API base URL, `APNsEnvironment`, optional storage suite, `displayForegroundNotifications` |
 | `APNsEnvironment` | `.sandbox` / `.production` |
 | `DeviceProperties` | Overrides for auto-collected Properties on register / token / session |
-| `RemoteMessageEvent` / `RemoteMessageAction` | RNFirebase-shaped receive/open payload (`imageUrl`, `subtitle`, `sound`, `badge`, `threadId`, `androidChannelId`, `priority`) |
+| `RemoteMessageEvent` / `RemoteMessageAction` | RNFirebase-shaped receive/open payload (`imageUrl`, `subtitle`, `sound`, `badge`, `threadId`, `androidChannelId`, `priority`, `countdownEndsAt`, `pinnedUntil`) |
 | `ComRaidListenerToken` | Opaque token for removing receive listeners |
 | `RemoteDisplayPolicy` | Foreground presentation options for data_only / alert |
 | `ComRaidNotification` | Local notification content |
@@ -826,10 +843,13 @@ Public `ComRaidError` cases:
 | `timerNotPaused` | Pause/resume state mismatch |
 | `persistenceFailed` | Local store write failed after scheduling |
 | `apiError(String)` | Mobile API failure message |
+| `invalidDuration(String)` | `pinnedDuration` or a countdown timer outside the 24 hour limit |
 
 ## Objective-C bridge
 
-`ComRaidObjCBridge` (`@objc(ComraidBridge)`) exposes the mobile host surface for React Native / ObjC: configure (including `displayForegroundNotifications`), APNs token, `onPushTokenRefresh`, permission (default or explicit option strings), register, login/logout, opt-in/out, capabilities, schedule/cancel/pendingSchedules, `startTimer` / `pauseTimer` / `resumeTimer` / `cancelTimer` / `timers`, `setDeviceProperties`, Attributes, ACK helpers, `listActivities` / `endActivity` (Live activities), `getToken`, `getInitialNotification`, `presentNotification`, `enrichNotificationRequest` (Notification Service Extension), receive event emitter, and remote handle/presentation helpers.
+`ComRaidObjCBridge` (`@objc(ComraidBridge)`) exposes the mobile host surface for React Native / ObjC: configure (including `displayForegroundNotifications`), APNs token, `onPushTokenRefresh`, permission (default or explicit option strings), register, login/logout, opt-in/out, capabilities, schedule/cancel/pendingSchedules, `startTimer` / `pauseTimer` / `resumeTimer` / `cancelTimer` / `timers`, `removeNotification`, `setDeviceProperties`, Attributes, ACK helpers, `listActivities` / `endActivity` (Live activities), `getToken`, `getInitialNotification`, `presentNotification`, `enrichNotificationRequest` (Notification Service Extension), receive event emitter, and remote handle/presentation helpers.
+
+`schedule` and `startTimer` have overloads taking `pinned` and `pinnedDurationMillis` (0 means the 8 hour default), `startTimer` also `showCountdown`. Event dictionaries carry `countdownEndsAt` and `pinnedUntil` as epoch milliseconds, absent when not set.
 
 Direct `RemoteNotificationDisplay` builders stay Swift-only. Prefer the Swift `ComRaid` actor when possible.
 
@@ -841,7 +861,7 @@ and should not invent a public client method.
 
 ## Releasing
 
-Git tags are the CocoaPods / SPM release version. Use SemVer **without** a `v` prefix so the tag matches `ComRaid.podspec` `source.tag` (`spec.version.to_s`):
+Git tags are the SPM release version. Use SemVer **without** a `v` prefix so the tag matches `ComRaid.podspec` `source.tag` (`spec.version.to_s`):
 
 | Tag | Podspec / SPM |
 |-----|---------------|
@@ -856,9 +876,7 @@ git tag 0.1.0
 git push origin 0.1.0
 ```
 
-SPM consumers resolve the same tag from the GitHub repo. CocoaPods trunk publish (`pod trunk push`) waits on CI secrets and the human release checklist (v1-tracker #30) — pressing publish is not part of this SDK checkout.
-
-Draft workflows under `.github/workflows/` lint on PRs and run `pod trunk push` on a SemVer tag once Actions / branch protection for this repo are enabled (v1-tracker #35).
+SPM consumers resolve the tag directly from the GitHub repo, so pushing the tag is the release.
 
 ## Tests
 

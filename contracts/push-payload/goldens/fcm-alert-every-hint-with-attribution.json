@@ -86,6 +86,8 @@
     "badge": 3,
     "threadId": "order-42",
     "androidChannelId": "orders",
-    "priority": "normal"
+    "priority": "normal",
+    "countdownEndsAt": null,
+    "pinnedUntil": null
   }
 }

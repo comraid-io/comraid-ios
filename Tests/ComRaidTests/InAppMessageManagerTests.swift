@@ -83,7 +83,9 @@ private final class Gate: @unchecked Sendable {
   }
 
   func waitUntilEntered() async {
-    for _ in 0..<2_000 where !hasEntered { await Task.yield() }
+    let deadline = Date().addingTimeInterval(10)
+    while !hasEntered, Date() < deadline { try? await Task.sleep(nanoseconds: 1_000_000) }
+    #expect(hasEntered, "the fetch never reached the gate")
   }
 }
 

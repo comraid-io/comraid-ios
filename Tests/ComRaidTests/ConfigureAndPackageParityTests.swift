@@ -3,7 +3,7 @@ import Testing
 @testable import ComRaid
 
 @Test func configureThrowsOnBlankAppId() async {
-  let comraid = ComRaid()
+  let comraid = ComRaid.isolatedForTests()
   await #expect(throws: ComRaidError.invalidConfiguration("appId is required (cr_app_…)")) {
     try await comraid.configure(
       .init(appId: "   ", apnsEnvironment: .sandbox)

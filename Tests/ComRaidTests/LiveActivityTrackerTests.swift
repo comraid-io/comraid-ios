@@ -63,7 +63,7 @@ private struct Harness {
 
   /// A configured SDK with a registered Subscription. `loggedIn` sets the Contact's external user id.
   static func make(loggedIn: Bool = true, retryDelays: [TimeInterval] = []) async throws -> Harness {
-    let comraid = ComRaid()
+    let comraid = ComRaid.isolatedForTests()
     let transport = RecordingTransport()
     let store = InMemorySubscriptionStore()
     store.save(subscriptionId: "sub-1", credential: "cred-1")
@@ -264,7 +264,7 @@ private final class GatedTransport: HttpTransport, @unchecked Sendable {
 }
 
 @Test func loginDoesNotWaitForTheActivityRequests() async throws {
-  let comraid = ComRaid()
+  let comraid = ComRaid.isolatedForTests()
   let transport = GatedTransport()
   let store = InMemorySubscriptionStore()
   store.save(subscriptionId: "sub-1", credential: "cred-1")

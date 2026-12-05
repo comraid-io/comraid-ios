@@ -58,7 +58,11 @@ private final class ServerGate: @unchecked Sendable {
     lock.unlock()
     pending?.resume()
   }
-  func waitUntilEntered() async { for _ in 0..<2_000 where !hasEntered { await Task.yield() } }
+  func waitUntilEntered() async {
+    let deadline = Date().addingTimeInterval(10)
+    while !hasEntered, Date() < deadline { try? await Task.sleep(nanoseconds: 1_000_000) }
+    #expect(hasEntered, "the fetch never reached the gate")
+  }
 }
 
 private struct FakeTokenProvider: TokenProvider {
@@ -124,7 +128,7 @@ private struct Harness {
 
   @MainActor
   static func make(subscribed: Bool = true, configure: Bool = true) async throws -> Harness {
-    let harness = Harness(comraid: ComRaid(), server: FakeServer(), store: InMemorySubscriptionStore(), display: FakeDisplay())
+    let harness = Harness(comraid: ComRaid.isolatedForTests(), server: FakeServer(), store: InMemorySubscriptionStore(), display: FakeDisplay())
     if subscribed { harness.store.save(subscriptionId: "sub-1", credential: "cred-1") }
     if configure { try await harness.configure() }
     return harness

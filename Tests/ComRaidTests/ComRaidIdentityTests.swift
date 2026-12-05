@@ -110,7 +110,7 @@ import Testing
 }
 
 @Test func loginBeforeConfigureThrowsNotConfigured() async throws {
-  let comraid = ComRaid()
+  let comraid = ComRaid.isolatedForTests()
   await #expect(throws: ComRaidError.notConfigured) {
     try await comraid.login(externalUserId: "user_123")
   }
@@ -211,7 +211,7 @@ import Testing
     statusCode: 200,
     body: Data(#"{"contact_id":"c-1","external_user_id":"user_123","updated_attributes":["plan"]}"#.utf8)
   )
-  let comraid = ComRaid()
+  let comraid = ComRaid.isolatedForTests()
   try await comraid.configureForTests(
     .init(appId: "cr_app_test", apnsEnvironment: .sandbox),
     transport: transport,
@@ -233,7 +233,7 @@ import Testing
     body: Data(#"{"subscription_id":"sub-1","anonymous":true,"platform":"ios","provider":"apns","verified":false,"token_version":2}"#.utf8)
   )
   let apns = StoredAPNsTokenProvider()
-  let comraid = ComRaid()
+  let comraid = ComRaid.isolatedForTests()
   try await comraid.configureForTests(
     .init(appId: "cr_app_test", apnsEnvironment: .sandbox),
     transport: transport,
@@ -290,7 +290,7 @@ private struct IdentityHarness {
     token: String = "token",
     apnsEnvironment: APNsEnvironment? = .sandbox
   ) async throws -> IdentityHarness {
-    let comraid = ComRaid()
+    let comraid = ComRaid.isolatedForTests()
     let transport = RecordingTransport()
     let store = InMemorySubscriptionStore()
     let tokens = FakeTokenProvider(token: token)

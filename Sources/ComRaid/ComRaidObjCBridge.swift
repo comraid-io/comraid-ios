@@ -292,6 +292,12 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
       result["androidChannelId"] = androidChannelId
     }
     result["priority"] = event.priority
+    if let countdownEndsAt = event.countdownEndsAt {
+      result["countdownEndsAt"] = PushPayload.epochMillis(countdownEndsAt)
+    }
+    if let pinnedUntil = event.pinnedUntil {
+      result["pinnedUntil"] = PushPayload.epochMillis(pinnedUntil)
+    }
     result["data"] = event.data as NSDictionary
     if !event.actions.isEmpty {
       result["actions"] = event.actions.map { action -> NSDictionary in
@@ -340,6 +346,10 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     func string(_ key: String) -> String? {
       (json[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     }
+    func date(_ key: String) -> Date? {
+      guard let millis = (json[key] as? NSNumber)?.doubleValue, millis > 0 else { return nil }
+      return Date(timeIntervalSince1970: millis / 1_000)
+    }
     return RemoteMessageEvent(
       messageId: string("messageId"),
       deliveryId: string("deliveryId"),
@@ -356,7 +366,9 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
       badge: (json["badge"] as? NSNumber).map(\.intValue).flatMap { $0 >= 0 ? $0 : nil },
       threadId: string("threadId"),
       androidChannelId: string("androidChannelId"),
-      priority: string("priority") ?? "high"
+      priority: string("priority") ?? "high",
+      countdownEndsAt: date("countdownEndsAt"),
+      pinnedUntil: date("pinnedUntil")
     )
   }
 
@@ -694,6 +706,33 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     userInfo: NSDictionary,
     completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
   ) {
+    schedule(
+      id: id,
+      title: title,
+      body: body,
+      triggerAtMillis: triggerAtMillis,
+      requestedPrecision: requestedPrecision,
+      fallbackPolicy: fallbackPolicy,
+      userInfo: userInfo,
+      pinned: false,
+      pinnedDurationMillis: 0,
+      completion: completion
+    )
+  }
+
+  /// `pinnedDurationMillis` 0 means the default (8 hours). iOS ignores pinning.
+  @objc public func schedule(
+    id: String,
+    title: String,
+    body: String,
+    triggerAtMillis: Double,
+    requestedPrecision: String,
+    fallbackPolicy: String,
+    userInfo: NSDictionary,
+    pinned: Bool,
+    pinnedDurationMillis: Double,
+    completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
+  ) {
     let safeUserInfo = stringDictionary(userInfo)
     Task {
       do {
@@ -705,7 +744,9 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
           id: id,
           title: title,
           body: body,
-          userInfo: safeUserInfo
+          userInfo: safeUserInfo,
+          pinned: pinned,
+          pinnedDuration: Self.pinnedDuration(millis: pinnedDurationMillis)
         )
         let date = Date(timeIntervalSince1970: triggerAtMillis / 1_000)
         try await ComRaid.shared.schedule(.init(notification: notification, triggerDate: date))
@@ -733,6 +774,35 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     userInfo: NSDictionary,
     completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
   ) {
+    startTimer(
+      id: id,
+      title: title,
+      body: body,
+      durationMillis: durationMillis,
+      requestedPrecision: requestedPrecision,
+      fallbackPolicy: fallbackPolicy,
+      userInfo: userInfo,
+      showCountdown: false,
+      pinned: false,
+      pinnedDurationMillis: 0,
+      completion: completion
+    )
+  }
+
+  /// `showCountdown` and `pinned` are validated; iOS shows an ordinary notification.
+  @objc public func startTimer(
+    id: String,
+    title: String,
+    body: String,
+    durationMillis: Double,
+    requestedPrecision: String,
+    fallbackPolicy: String,
+    userInfo: NSDictionary,
+    showCountdown: Bool,
+    pinned: Bool,
+    pinnedDurationMillis: Double,
+    completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
+  ) {
     let safeUserInfo = stringDictionary(userInfo)
     Task {
       do {
@@ -747,8 +817,11 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
             id: id,
             title: title,
             body: body,
-            userInfo: safeUserInfo
-          )
+            userInfo: safeUserInfo,
+            pinned: pinned,
+            pinnedDuration: Self.pinnedDuration(millis: pinnedDurationMillis)
+          ),
+          showCountdown: showCountdown
         )
         completion([
           "id": id,
@@ -827,6 +900,17 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
       } catch {
         completion(error as NSError)
       }
+    }
+  }
+
+  /// Remove a shown push; `id` is the receive event's `deliveryId`.
+  @objc public func removeNotification(
+    id: String,
+    completion: @escaping @Sendable (NSError?) -> Void
+  ) {
+    Task {
+      await ComRaid.shared.removeNotification(id: id)
+      completion(nil)
     }
   }
 
@@ -1009,6 +1093,10 @@ extension ComRaidObjCBridge {
       "triggerAtMillis": (timer.targetDate?.timeIntervalSince1970 ?? 0) * 1_000,
       "remainingDurationMs": timer.remainingDuration * 1_000,
     ] as NSDictionary
+  }
+
+  private static func pinnedDuration(millis: Double) -> TimeInterval {
+    millis == 0 ? ComRaidNotification.defaultPinnedDuration : millis / 1_000
   }
 
   private static func authorizationOptions(_ names: [String]) -> UNAuthorizationOptions {
