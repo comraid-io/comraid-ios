@@ -59,8 +59,8 @@ private final class ServerGate: @unchecked Sendable {
     pending?.resume()
   }
   func waitUntilEntered() async {
-    let deadline = ContinuousClock.now + .seconds(10)
-    while !hasEntered, ContinuousClock.now < deadline { try? await Task.sleep(nanoseconds: 1_000_000) }
+    let deadline = Date().addingTimeInterval(10)
+    while !hasEntered, Date() < deadline { try? await Task.sleep(nanoseconds: 1_000_000) }
     #expect(hasEntered, "the fetch never reached the gate")
   }
 }
