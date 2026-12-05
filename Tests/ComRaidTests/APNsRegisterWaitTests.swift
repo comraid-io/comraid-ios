@@ -10,7 +10,7 @@ import Testing
     body: Data(#"{"subscription_id":"sub-wait","subscription_credential":"cred-wait","channel":"push","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
   )
   let apns = StoredAPNsTokenProvider()
-  let comraid = ComRaid()
+  let comraid = ComRaid.isolatedForTests()
   try await comraid.configureForTests(
     .init(appId: "cr_app_test", apnsEnvironment: .sandbox),
     transport: transport,
@@ -40,7 +40,7 @@ import Testing
   let store = InMemorySubscriptionStore()
   let transport = WaitRecordingTransport()
   let apns = StoredAPNsTokenProvider()
-  let comraid = ComRaid()
+  let comraid = ComRaid.isolatedForTests()
   try await comraid.configureForTests(
     .init(appId: "cr_app_test", apnsEnvironment: .sandbox),
     transport: transport,
@@ -63,7 +63,7 @@ import Testing
     body: Data(#"{"subscription_id":"sub-late","subscription_credential":"cred-late","channel":"push","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
   )
   let apns = StoredAPNsTokenProvider()
-  let comraid = ComRaid()
+  let comraid = ComRaid.isolatedForTests()
   try await comraid.configureForTests(
     .init(appId: "cr_app_test", apnsEnvironment: .sandbox),
     transport: transport,

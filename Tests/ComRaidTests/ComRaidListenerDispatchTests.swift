@@ -100,7 +100,7 @@ private struct ListenerHarness {
   let transport: RecordingTransport
 
   static func make() async throws -> ListenerHarness {
-    let comraid = ComRaid()
+    let comraid = ComRaid.isolatedForTests()
     await comraid.resetForTests()
     let transport = RecordingTransport()
     transport.nextResponse = HttpResponse(statusCode: 200, body: Data(#"{"ok":true}"#.utf8))

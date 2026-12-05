@@ -1,0 +1,20 @@
+{
+  "aps": {
+    "content-available": 1
+  },
+  "game_id": "9",
+  "cr_title": "Rematch?",
+  "cr_body": "Play again",
+  "cr_data_only": "true",
+  "cr_image_url": "https://cdn.example.com/rematch.png",
+  "cr_deep_link": "comraidexample://games/9",
+  "cr_sound": "chime.caf",
+  "cr_subtitle": "Your turn",
+  "cr_badge": "2",
+  "cr_thread_id": "game-9",
+  "cr_actions": "[{\"id\":\"accept\",\"text\":\"Accept\"},{\"id\":\"decline\",\"text\":\"Decline\"}]",
+  "cr_message_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "cr_delivery_id": "11111111-2222-4333-8444-555555555555",
+  "cr_message_recipient_id": "99999999-8888-4777-8666-555555555555",
+  "cr_attribution_token": "cr-attr-token-fixed-001"
+}

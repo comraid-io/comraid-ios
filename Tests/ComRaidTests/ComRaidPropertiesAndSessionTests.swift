@@ -170,7 +170,7 @@ private struct PropertiesHarness {
   let clock: TestClock
 
   static func make() async throws -> PropertiesHarness {
-    let comraid = ComRaid()
+    let comraid = ComRaid.isolatedForTests()
     let transport = PropertiesRecordingTransport()
     let store = InMemorySubscriptionStore()
     let tokens = PropertiesFakeTokenProvider(token: "apns-token-1")

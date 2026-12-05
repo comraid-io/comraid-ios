@@ -1,0 +1,18 @@
+{
+  "aps": {
+    "alert": {
+      "title": "Hi",
+      "body": "There",
+      "subtitle": "Order update"
+    },
+    "sound": "default",
+    "badge": 7,
+    "thread-id": "orders",
+    "mutable-content": 1
+  },
+  "cr_message_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "cr_delivery_id": "11111111-2222-4333-8444-555555555555",
+  "cr_message_recipient_id": "99999999-8888-4777-8666-555555555555",
+  "cr_attribution_token": "cr-attr-token-fixed-001",
+  "cr_deep_link": "comraidexample://orders/42"
+}

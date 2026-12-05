@@ -45,6 +45,13 @@ public struct ComRaidNotification: Codable, Sendable, Equatable {
   public var sound: String?
   public var categoryIdentifier: String?
   public var userInfo: [String: String]
+  /// Asks for a Pinned Notification. Accepted for parity with Android; iOS ignores it.
+  public var pinned: Bool
+  /// How long a pinned notification stays pinned, in seconds. Default 8 hours, at most 24 hours.
+  public var pinnedDuration: TimeInterval
+
+  public static let defaultPinnedDuration: TimeInterval = 8 * 60 * 60
+  public static let maxPinnedDuration: TimeInterval = 24 * 60 * 60
 
   public init(
     id: String,
@@ -53,7 +60,9 @@ public struct ComRaidNotification: Codable, Sendable, Equatable {
     subtitle: String? = nil,
     sound: String? = "default",
     categoryIdentifier: String? = nil,
-    userInfo: [String: String] = [:]
+    userInfo: [String: String] = [:],
+    pinned: Bool = false,
+    pinnedDuration: TimeInterval = ComRaidNotification.defaultPinnedDuration
   ) {
     self.id = id
     self.title = title
@@ -62,6 +71,23 @@ public struct ComRaidNotification: Codable, Sendable, Equatable {
     self.sound = sound
     self.categoryIdentifier = categoryIdentifier
     self.userInfo = userInfo
+    self.pinned = pinned
+    self.pinnedDuration = pinnedDuration
+  }
+
+  /// Schedules and timers persisted by earlier SDK versions have no pinned fields.
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    id = try values.decode(String.self, forKey: .id)
+    title = try values.decode(String.self, forKey: .title)
+    body = try values.decode(String.self, forKey: .body)
+    subtitle = try values.decodeIfPresent(String.self, forKey: .subtitle)
+    sound = try values.decodeIfPresent(String.self, forKey: .sound)
+    categoryIdentifier = try values.decodeIfPresent(String.self, forKey: .categoryIdentifier)
+    userInfo = try values.decode([String: String].self, forKey: .userInfo)
+    pinned = try values.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+    pinnedDuration = try values.decodeIfPresent(TimeInterval.self, forKey: .pinnedDuration)
+      ?? Self.defaultPinnedDuration
   }
 }
 
@@ -130,6 +156,8 @@ public enum ComRaidError: Error, Sendable, Equatable {
   case apiError(String)
   /// APNs device token did not arrive before `register(tokenWaitTimeout:)` elapsed.
   case tokenTimeout
+  /// A pinned duration or countdown outside its allowed range (at most 24 hours).
+  case invalidDuration(String)
 }
 
 extension ComRaidError {
@@ -161,6 +189,7 @@ extension ComRaidError {
     case .persistenceFailed: return 8
     case .apiError: return 9
     case .tokenTimeout: return 10
+    case .invalidDuration: return 11
     }
   }
 
@@ -186,6 +215,8 @@ extension ComRaidError {
       return message
     case .tokenTimeout:
       return "Timed out waiting for the APNs device token"
+    case .invalidDuration(let message):
+      return message
     }
   }
 }

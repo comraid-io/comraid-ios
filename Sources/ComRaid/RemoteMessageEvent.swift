@@ -26,6 +26,10 @@ public struct RemoteMessageEvent: Sendable, Equatable {
   public var androidChannelId: String?
   /// Always `"high"` or `"normal"` on received events (default `"high"`).
   public var priority: String
+  /// End moment of a Countdown Notification. iOS shows an ordinary notification.
+  public var countdownEndsAt: Date?
+  /// Set for a Pinned Notification: when the pin ends. iOS ignores pinning.
+  public var pinnedUntil: Date?
 
   public init(
     messageId: String? = nil,
@@ -43,7 +47,9 @@ public struct RemoteMessageEvent: Sendable, Equatable {
     badge: Int? = nil,
     threadId: String? = nil,
     androidChannelId: String? = nil,
-    priority: String = "high"
+    priority: String = "high",
+    countdownEndsAt: Date? = nil,
+    pinnedUntil: Date? = nil
   ) {
     self.messageId = messageId
     self.deliveryId = deliveryId
@@ -61,6 +67,8 @@ public struct RemoteMessageEvent: Sendable, Equatable {
     self.threadId = threadId
     self.androidChannelId = androidChannelId
     self.priority = Self.normalizedPriority(priority)
+    self.countdownEndsAt = countdownEndsAt
+    self.pinnedUntil = pinnedUntil
   }
 
   static func normalizedPriority(_ raw: String?) -> String {

@@ -1,0 +1,8 @@
+// Committed defaults. Put your own values in Local.xcconfig (gitignored);
+// see Local.example.xcconfig. In xcconfig files `//` starts a comment, so write
+// URLs as `http:/$()/host:port`.
+COMRAID_APP_ID =
+COMRAID_API_BASE_URL = http:/$()/localhost:8080
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

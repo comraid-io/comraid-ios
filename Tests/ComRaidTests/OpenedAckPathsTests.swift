@@ -58,7 +58,7 @@ private struct OpenedAckHarness {
   let transport: RecordingTransport
 
   static func make() async throws -> OpenedAckHarness {
-    let comraid = ComRaid()
+    let comraid = ComRaid.isolatedForTests()
     await comraid.resetForTests()
     let transport = RecordingTransport()
     try await comraid.configureForTests(

@@ -197,7 +197,7 @@ private struct RemoteHarness {
   let store: InMemorySubscriptionStore
 
   static func make(token: String = "token") async throws -> RemoteHarness {
-    let comraid = ComRaid()
+    let comraid = ComRaid.isolatedForTests()
     let transport = RecordingTransport()
     let store = InMemorySubscriptionStore()
     let tokens = FakeTokenProvider(token: token)

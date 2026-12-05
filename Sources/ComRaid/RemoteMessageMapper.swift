@@ -21,7 +21,9 @@ enum RemoteMessageMapper {
       badge: display.badge,
       threadId: display.threadId,
       androidChannelId: display.androidChannelId,
-      priority: display.priority
+      priority: display.priority,
+      countdownEndsAt: PushPayload.date(data, key: "cr_countdown_ends_at"),
+      pinnedUntil: PushPayload.date(data, key: "cr_pinned_until")
     )
   }
 
@@ -57,6 +59,12 @@ enum RemoteMessageMapper {
       payload["cr_android_channel_id"] = androidChannelId
     }
     payload["cr_priority"] = RemoteMessageEvent.normalizedPriority(event.priority)
+    if let countdownEndsAt = event.countdownEndsAt {
+      payload["cr_countdown_ends_at"] = String(PushPayload.epochMillis(countdownEndsAt))
+    }
+    if let pinnedUntil = event.pinnedUntil {
+      payload["cr_pinned_until"] = String(PushPayload.epochMillis(pinnedUntil))
+    }
     return payload
   }
 }

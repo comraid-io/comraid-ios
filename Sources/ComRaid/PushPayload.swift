@@ -45,6 +45,15 @@ enum PushPayload {
     "cr_badge",
     "cr_thread_id",
     "cr_priority",
+    "cr_countdown_ends_at",
+    "cr_pinned_until",
+    "cr_activity_id",
+    "cr_activity_type",
+    "cr_activity_op",
+    "cr_activity_title",
+    "cr_activity_body",
+    "cr_activity_progress",
+    "cr_activity_status_text",
   ]
 
   static func attribution(_ data: [String: String]?) -> DeliveryAttribution? {
@@ -64,6 +73,17 @@ enum PushPayload {
 
   static func messageId(_ data: [String: String]?) -> String? {
     data?["cr_message_id"]?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+  }
+
+  /// Epoch-millisecond hint (`cr_countdown_ends_at`, `cr_pinned_until`); nil when missing or invalid.
+  static func date(_ data: [String: String]?, key: String) -> Date? {
+    guard let raw = data?[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
+          let millis = Int64(raw), millis > 0 else { return nil }
+    return Date(timeIntervalSince1970: Double(millis) / 1_000)
+  }
+
+  static func epochMillis(_ date: Date) -> Int64 {
+    Int64((date.timeIntervalSince1970 * 1_000).rounded())
   }
 
   /// Sender `data` keys only — ComRaid reserved `cr_*` keys removed.

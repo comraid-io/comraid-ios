@@ -5,6 +5,8 @@ import Foundation
 protocol LocalNotificationScheduling: Sendable {
   func schedule(_ request: ComRaidScheduleRequest) async throws
   func cancel(id: String)
+  /// Remove an already shown Local notification.
+  func removeDelivered(id: String)
 }
 
 final class SystemLocalNotificationScheduler: LocalNotificationScheduling, @unchecked Sendable {
@@ -37,5 +39,9 @@ final class SystemLocalNotificationScheduler: LocalNotificationScheduling, @unch
 
   func cancel(id: String) {
     center.removePendingNotificationRequests(withIdentifiers: [id])
+  }
+
+  func removeDelivered(id: String) {
+    center.removeDeliveredNotifications(withIdentifiers: [id])
   }
 }

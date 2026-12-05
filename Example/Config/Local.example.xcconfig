@@ -1,0 +1,11 @@
+// Copy to Local.xcconfig (gitignored) and fill in.
+
+// Publishable App ID from the Dashboard (Push setup). Never put an API key here.
+COMRAID_APP_ID = cr_app_your_id
+
+// `//` starts a comment in xcconfig, hence the `$()`.
+// On a physical iPhone, localhost is the phone itself: use your Mac's LAN name or an https URL.
+COMRAID_API_BASE_URL = http:/$()/localhost:8080
+
+// Apple Developer Team ID. Only needed to run on a physical device.
+DEVELOPMENT_TEAM =

@@ -1,0 +1,20 @@
+{
+  "aps": {
+    "alert": {
+      "title": "Hi",
+      "body": "There"
+    },
+    "sound": "default",
+    "category": "comraid.actions",
+    "mutable-content": 1
+  },
+  "cr_image_url": "https://cdn.example.com/a.png",
+  "cr_deep_link": "comraidexample://invite/1",
+  "cr_title": "Hi",
+  "cr_body": "There",
+  "cr_actions": "[{\"id\":\"accept\",\"text\":\"Accept\"}]",
+  "cr_message_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "cr_delivery_id": "11111111-2222-4333-8444-555555555555",
+  "cr_message_recipient_id": "99999999-8888-4777-8666-555555555555",
+  "cr_attribution_token": "cr-attr-token-fixed-001"
+}

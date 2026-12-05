@@ -62,6 +62,8 @@
     "badge": null,
     "threadId": null,
     "androidChannelId": "general",
-    "priority": "high"
+    "priority": "high",
+    "countdownEndsAt": null,
+    "pinnedUntil": null
   }
 }

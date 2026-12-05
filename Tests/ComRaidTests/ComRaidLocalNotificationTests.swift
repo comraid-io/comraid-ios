@@ -33,6 +33,7 @@ struct ComRaidLocalNotificationTests {
 
     #expect(try await harness.comraid.pendingSchedules().isEmpty)
     #expect(harness.scheduler.cancelled == ["local-1"])
+    #expect(harness.scheduler.removedDelivered == ["local-1"])
   }
 
   @Test func pendingSchedulesListsActiveRequests() async throws {
@@ -76,7 +77,7 @@ private struct ScheduleHarness {
   let clock: MutableDateClock
 
   static func make() async throws -> ScheduleHarness {
-    let comraid = ComRaid()
+    let comraid = ComRaid.isolatedForTests()
     await comraid.resetForTests()
     let scheduler = RecordingLocalNotificationScheduler()
     let clock = MutableDateClock(Date(timeIntervalSince1970: 1_000_000))
@@ -100,6 +101,7 @@ final class RecordingLocalNotificationScheduler: LocalNotificationScheduling, @u
   private let lock = NSLock()
   private(set) var scheduled: [ComRaidScheduleRequest] = []
   private(set) var cancelled: [String] = []
+  private(set) var removedDelivered: [String] = []
 
   func schedule(_ request: ComRaidScheduleRequest) async throws {
     lock.withLock { scheduled.append(request) }
@@ -109,10 +111,15 @@ final class RecordingLocalNotificationScheduler: LocalNotificationScheduling, @u
     lock.withLock { cancelled.append(id) }
   }
 
+  func removeDelivered(id: String) {
+    lock.withLock { removedDelivered.append(id) }
+  }
+
   func clear() {
     lock.withLock {
       scheduled.removeAll()
       cancelled.removeAll()
+      removedDelivered.removeAll()
     }
   }
 }

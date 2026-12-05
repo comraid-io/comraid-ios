@@ -79,6 +79,8 @@
     "badge": 2,
     "threadId": "game-9",
     "androidChannelId": null,
-    "priority": "high"
+    "priority": "high",
+    "countdownEndsAt": null,
+    "pinnedUntil": null
   }
 }

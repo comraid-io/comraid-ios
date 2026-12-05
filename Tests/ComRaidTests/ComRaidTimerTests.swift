@@ -105,7 +105,7 @@ private struct TimerHarness {
   let clock: MutableDateClock
 
   static func make() async throws -> TimerHarness {
-    let comraid = ComRaid()
+    let comraid = ComRaid.isolatedForTests()
     await comraid.resetForTests()
     let scheduler = RecordingLocalNotificationScheduler()
     let clock = MutableDateClock(Date(timeIntervalSince1970: 1_000_000))

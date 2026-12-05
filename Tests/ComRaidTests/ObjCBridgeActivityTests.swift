@@ -36,32 +36,34 @@ private func configured() async throws {
   )
 }
 
-@Test func theBridgeListsTheTrackedActivities() async throws {
-  try await configured()
-  await ComRaid.shared.track(handle: IdleHandle(), id: "order_2", type: "delivery")
-  await ComRaid.shared.track(handle: IdleHandle(), id: "order_1", type: "delivery")
+extension SharedSDKTests {
+  @Test func theBridgeListsTheTrackedActivities() async throws {
+    try await configured()
+    await ComRaid.shared.track(handle: IdleHandle(), id: "order_2", type: "delivery")
+    await ComRaid.shared.track(handle: IdleHandle(), id: "order_1", type: "delivery")
 
-  let listed = await withCheckedContinuation { (c: CheckedContinuation<[[String: String]], Never>) in
-    ComRaidObjCBridge.shared.listActivities { value, _ in
-      c.resume(returning: (value as? [[String: String]]) ?? [])
+    let listed = await withCheckedContinuation { (c: CheckedContinuation<[[String: String]], Never>) in
+      ComRaidObjCBridge.shared.listActivities { value, _ in
+        c.resume(returning: (value as? [[String: String]]) ?? [])
+      }
     }
+
+    #expect(listed == [["id": "order_1", "type": "delivery"], ["id": "order_2", "type": "delivery"]])
   }
 
-  #expect(listed == [["id": "order_1", "type": "delivery"], ["id": "order_2", "type": "delivery"]])
-}
+  @Test func theBridgeEndsATrackedActivityAndSaysSoForAnUnknownOne() async throws {
+    try await configured()
+    let handle = IdleHandle()
+    await ComRaid.shared.track(handle: handle, id: "order_1", type: "delivery")
 
-@Test func theBridgeEndsATrackedActivityAndSaysSoForAnUnknownOne() async throws {
-  try await configured()
-  let handle = IdleHandle()
-  await ComRaid.shared.track(handle: handle, id: "order_1", type: "delivery")
-
-  func end(_ id: String) async -> Bool {
-    await withCheckedContinuation { c in
-      ComRaidObjCBridge.shared.endActivity(id: id) { ok, _ in c.resume(returning: ok) }
+    func end(_ id: String) async -> Bool {
+      await withCheckedContinuation { c in
+        ComRaidObjCBridge.shared.endActivity(id: id) { ok, _ in c.resume(returning: ok) }
+      }
     }
-  }
 
-  #expect(await end("order_1"))
-  #expect(handle.ended == 1)
-  #expect(await end("nope") == false)
+    #expect(await end("order_1"))
+    #expect(handle.ended == 1)
+    #expect(await end("nope") == false)
+  }
 }

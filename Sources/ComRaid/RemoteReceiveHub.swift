@@ -22,7 +22,7 @@ final class RemoteReceiveHub: @unchecked Sendable {
   private var initialNotificationConsumed = false
   private var backgroundHandlerRegistered = false
 
-  private init() {}
+  init() {}
 
   func resetForTests() {
     lock.withLock {
