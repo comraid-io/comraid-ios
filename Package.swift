@@ -10,7 +10,7 @@ let package = Package(
     .library(name: "ComRaid", targets: ["ComRaid"]),
   ],
   targets: [
-    .target(name: "ComRaid"),
+    .target(name: "ComRaid", resources: [.copy("PrivacyInfo.xcprivacy")]),
     .testTarget(name: "ComRaidTests", dependencies: ["ComRaid"]),
   ]
 )

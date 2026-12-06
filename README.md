@@ -865,15 +865,15 @@ Git tags are the SPM release version. Use SemVer **without** a `v` prefix so the
 
 | Tag | Podspec / SPM |
 |-----|---------------|
-| `0.1.0` | `spec.version = "0.1.0"` → fetches `tag: "0.1.0"` |
+| `0.1.1` | `spec.version = "0.1.1"` → fetches `tag: "0.1.1"` |
 
-Do **not** tag `v0.1.0`. Bump `ComRaid.podspec` `spec.version` first, keep `Package.swift` / podspec minimum iOS at **15.0**, then:
+Do **not** tag `v0.1.1`. Bump `ComRaid.podspec` `spec.version` first, keep `Package.swift` / podspec minimum iOS at **15.0**, then:
 
 ```bash
 pod lib lint ComRaid.podspec
 xcodebuild -scheme ComRaid -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' test
-git tag 0.1.0
-git push origin 0.1.0
+git tag 0.1.1
+git push origin 0.1.1
 ```
 
 SPM consumers resolve the tag directly from the GitHub repo, so pushing the tag is the release.
