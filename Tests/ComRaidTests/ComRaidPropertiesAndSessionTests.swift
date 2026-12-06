@@ -13,7 +13,7 @@ import Testing
 
   let body = try JSONSerialization.jsonObject(with: #require(harness.transport.requests.single().body)) as! [String: Any]
   #expect(body["app_version"] as? String == "9.9.9")
-  #expect(body["sdk_version"] as? String == "0.1.0")
+  #expect(body["sdk_version"] as? String == "0.1.1")
   #expect(body["locale"] as? String == "en-US")
   #expect(body["timezone"] as? String == "America/New_York")
   #expect(body["language"] as? String == "en")
@@ -42,7 +42,7 @@ import Testing
 
   let body = try JSONSerialization.jsonObject(with: #require(harness.transport.requests.single().body)) as! [String: Any]
   #expect(body["app_version"] as? String == "2.1.0")
-  #expect(body["sdk_version"] as? String == "0.1.0")
+  #expect(body["sdk_version"] as? String == "0.1.1")
   #expect(body["locale"] as? String == "en-US")
   let device = body["device"] as! [String: Any]
   #expect(device["model"] as? String == "Custom Model")
@@ -68,7 +68,7 @@ import Testing
   let body = try JSONSerialization.jsonObject(with: #require(request.body)) as! [String: Any]
   #expect(body["subscription_credential"] as? String == "cred-1")
   #expect(body["app_version"] as? String == "9.9.9")
-  #expect(body["sdk_version"] as? String == "0.1.0")
+  #expect(body["sdk_version"] as? String == "0.1.1")
   #expect(body["timezone"] as? String == "America/New_York")
   #expect((body["device"] as! [String: Any])["model"] as? String == "iPhone16,1")
 }
@@ -177,7 +177,7 @@ private struct PropertiesHarness {
     let clock = TestClock()
     let auto = DeviceProperties(
       appVersion: "9.9.9",
-      sdkVersion: "0.1.0",
+      sdkVersion: "0.1.1",
       model: "iPhone16,1",
       os: "iOS",
       osVersion: "18.0",
