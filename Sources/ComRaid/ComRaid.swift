@@ -16,6 +16,8 @@ public actor ComRaid {
   private var ackQueue: AckQueue?
   /// Tracks Live activities the host app started (see `trackActivity`).
   var activityTracker: ActivityTracker?
+  /// Sends Apple's push-to-start token so a countdown push can start a Live Activity.
+  var startTokenReporter: StartTokenReporter?
   private var deviceProperties: DeviceProperties?
   private var externalUserId: String?
   private var deviceInfoProvider: DeviceInfoProvider = { SystemDeviceInfo.collect() }
@@ -101,6 +103,7 @@ public actor ComRaid {
     )
     ackQueue = queue
     replaceActivityTracker(api: api!, retryDelays: ActivityTracker.defaultRetryDelays)
+    replaceStartTokenReporter(api: api!, observe: true)
     deviceProperties = nil
     externalUserId = credentials.externalUserId
     pendingRegisterAfterToken = false
@@ -165,6 +168,7 @@ public actor ComRaid {
     self.deliveredNotificationCenter = deliveredNotificationCenter
     if let countdownActivities { self.countdownActivities = countdownActivities }
     replaceActivityTracker(api: api!, retryDelays: activityRetryDelays)
+    replaceStartTokenReporter(api: api!, observe: false)
     if let scheduleClock { self.clock = scheduleClock }
     deviceProperties = nil
     externalUserId = subscriptionStore.externalUserId
@@ -198,6 +202,8 @@ public actor ComRaid {
     ackQueue = nil
     if let old = activityTracker { Task { await old.cancelAll() } }
     activityTracker = nil
+    if let old = startTokenReporter { Task { await old.cancel() } }
+    startTokenReporter = nil
     localNotificationScheduler = nil
     deliveredNotificationCenter = nil
     clock = { Date() }
@@ -462,6 +468,7 @@ public actor ComRaid {
     needsInAppForegroundFetch = false
     startInAppFetch()
     await activityTracker?.scheduleFlush()
+    await startTokenReporter?.flush()
   }
 
   /// Token rotation: replace-token when credential exists, else full register.
@@ -512,6 +519,7 @@ public actor ComRaid {
       startInAppFetch()
     }
     await activityTracker?.scheduleFlush()
+    await startTokenReporter?.flush()
   }
 
   public func logout() async throws {
@@ -1020,6 +1028,15 @@ public actor ComRaid {
     return ActivityReadiness(subscriptionId: subscriptionId, credential: credential)
   }
 
+  /// The Subscription to report the push-to-start token under. Unlike activities this needs no login.
+  func startTokenReadiness() -> ActivityReadiness? {
+    guard let store = subscriptionStore,
+          let subscriptionId = store.subscriptionId, !subscriptionId.isEmpty,
+          let credential = store.credential, !credential.isEmpty
+    else { return nil }
+    return ActivityReadiness(subscriptionId: subscriptionId, credential: credential)
+  }
+
   private func requireSubscription() throws -> (String, String) {
     let store = try requireSubscriptionStore()
     guard let subscriptionId = store.subscriptionId, !subscriptionId.isEmpty,
@@ -1079,6 +1096,7 @@ public actor ComRaid {
   private func onAppForeground() async {
     await countdownActivities.endExpired(now: clock())
     await activityTracker?.scheduleFlush()
+    await startTokenReporter?.flush()
     // In-app messages are fetched on every real foreground, independent of the session debounce below,
     // and in their own task so a slow network never delays recording the session.
     if needsInAppForegroundFetch {

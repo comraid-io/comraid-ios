@@ -98,6 +98,20 @@ struct MobileApiClient: Sendable {
     try requireSuccess(response, expected: [200])
   }
 
+  /// Store Apple's push-to-start token for this install
+  /// (`PUT /mobile/subscriptions/{id}/live-activity-start-token`).
+  func registerLiveActivityStartToken(
+    subscriptionId: String,
+    credential: String,
+    startToken: String
+  ) async throws {
+    let response = try await put(
+      path: "/mobile/subscriptions/\(subscriptionId)/live-activity-start-token",
+      payload: ["subscription_credential": credential, "start_token": startToken]
+    )
+    try requireSuccess(response, expected: [204])
+  }
+
   /// Register or rotate Apple's update token for a Live activity
   /// (`PUT /mobile/subscriptions/{id}/activities/{activity_id}/token`).
   func registerActivityToken(
