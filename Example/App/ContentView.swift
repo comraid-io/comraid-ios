@@ -30,7 +30,7 @@ struct ContentView: View {
           Button("Opt in to push") { Task { await model.optIn() } }
         }
         Section {
-          Button("Start 15 s countdown timer") { Task { await model.startCountdownTimer() } }
+          Button("Start 2 min countdown timer (Live Activity)") { Task { await model.startCountdownTimer() } }
           Button("Show pinned notification in 5 s") { Task { await model.schedulePinned() } }
           Button("Remove local notifications") { Task { await model.removeLocalNotifications() } }
           TextField("Delivery id of a shown push", text: $model.lastDeliveryId)

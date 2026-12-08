@@ -128,19 +128,38 @@ public struct ComRaidTimer: Codable, Sendable, Equatable {
   public var state: State
   public var targetDate: Date?
   public var remainingDuration: TimeInterval
+  /// Whether the timer shows a ticking countdown (a Live Activity on iOS).
+  public var showCountdown: Bool
 
   public init(
     id: String,
     notification: ComRaidNotification,
     state: State,
     targetDate: Date?,
-    remainingDuration: TimeInterval
+    remainingDuration: TimeInterval,
+    showCountdown: Bool = false
   ) {
     self.id = id
     self.notification = notification
     self.state = state
     self.targetDate = targetDate
     self.remainingDuration = remainingDuration
+    self.showCountdown = showCountdown
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case id, notification, state, targetDate, remainingDuration, showCountdown
+  }
+
+  /// A timer saved by an earlier version has no `showCountdown`.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    notification = try container.decode(ComRaidNotification.self, forKey: .notification)
+    state = try container.decode(State.self, forKey: .state)
+    targetDate = try container.decodeIfPresent(Date.self, forKey: .targetDate)
+    remainingDuration = try container.decode(TimeInterval.self, forKey: .remainingDuration)
+    showCountdown = try container.decodeIfPresent(Bool.self, forKey: .showCountdown) ?? false
   }
 }
 

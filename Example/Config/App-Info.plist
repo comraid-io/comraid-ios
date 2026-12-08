@@ -40,6 +40,8 @@
 	<string>$(COMRAID_API_BASE_URL)</string>
 	<key>ComRaidAppID</key>
 	<string>$(COMRAID_APP_ID)</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

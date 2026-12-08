@@ -120,16 +120,16 @@ final class AppModel: ObservableObject {
     lines = EventLog.lines
   }
 
-  // MARK: Countdown and Pinned (Android only; iOS shows an ordinary notification)
+  // MARK: Countdown and Pinned (iOS draws the countdown as a Live Activity; pinned is ignored)
 
   private static let timerId = "example.countdown"
   private static let pinnedId = "example.pinned"
 
   func startCountdownTimer() async {
-    await run("startTimer showCountdown (fires in 15 s)") {
+    await run("startTimer showCountdown (fires in 2 min)") {
       try await ComRaid.shared.startTimer(
         id: Self.timerId,
-        duration: 15,
+        duration: 120,
         notification: .init(id: Self.timerId, title: "Time's up", body: "The countdown timer finished."),
         showCountdown: true
       )
@@ -140,7 +140,7 @@ final class AppModel: ObservableObject {
     await run("schedule pinned (fires in 5 s)") {
       try await ComRaid.shared.schedule(.init(
         notification: .init(
-          id: Self.pinnedId, title: "Pinned", body: "iOS shows an ordinary notification.", pinned: true
+          id: Self.pinnedId, title: "Pinned", body: "iOS ignores pinning and shows an ordinary notification.", pinned: true
         ),
         triggerDate: Date().addingTimeInterval(5)
       ))

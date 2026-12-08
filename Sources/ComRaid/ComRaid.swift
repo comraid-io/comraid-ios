@@ -28,6 +28,8 @@ public actor ComRaid {
   private var localNotificationScheduler: (any LocalNotificationScheduling)?
   /// Injectable shown-notification removal (defaults to `UNUserNotificationCenter`).
   private var deliveredNotificationCenter: (any DeliveredNotificationCenter)?
+  /// Shows the ticking countdown of a timer as a Live Activity (injectable for tests).
+  var countdownActivities: any CountdownActivityControlling = SystemCountdownActivities()
   /// Injectable clock for schedule / timer remaining calculations (tests).
   private var clock: @Sendable () -> Date = { Date() }
   /// Flushes queued ACKs on app foreground (NSE / background helpers flush separately).
@@ -137,7 +139,8 @@ public actor ComRaid {
     scheduleClock: (@Sendable () -> Date)? = nil,
     inAppDisplay: (any InAppDisplay)? = nil,
     activityRetryDelays: [TimeInterval] = [],
-    deliveredNotificationCenter: (any DeliveredNotificationCenter)? = nil
+    deliveredNotificationCenter: (any DeliveredNotificationCenter)? = nil,
+    countdownActivities: (any CountdownActivityControlling)? = nil
   ) throws {
     let trimmedAppId = configuration.appId.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedAppId.isEmpty else {
@@ -160,6 +163,7 @@ public actor ComRaid {
     )
     self.localNotificationScheduler = localNotificationScheduler
     self.deliveredNotificationCenter = deliveredNotificationCenter
+    if let countdownActivities { self.countdownActivities = countdownActivities }
     replaceActivityTracker(api: api!, retryDelays: activityRetryDelays)
     if let scheduleClock { self.clock = scheduleClock }
     deviceProperties = nil
@@ -845,6 +849,7 @@ public actor ComRaid {
     let scheduler = requireLocalNotificationScheduler()
     scheduler.cancel(id: id)
     scheduler.removeDelivered(id: id)
+    endCountdown(id: id)
     var state = currentStore.read()
     state.schedules.removeAll { $0.notification.id == id }
     if let index = state.timers.firstIndex(where: { $0.id == id }) {
@@ -864,7 +869,6 @@ public actor ComRaid {
     showCountdown: Bool = false
   ) async throws -> ComRaidTimer {
     guard duration.isFinite, duration > 0 else { throw ComRaidError.triggerMustBeInFuture }
-    // iOS draws no countdown, but rejects what Android would reject.
     guard !showCountdown || duration <= Self.maxCountdownDuration else {
       throw ComRaidError.invalidDuration("A countdown can be at most 24 hours")
     }
@@ -878,10 +882,32 @@ public actor ComRaid {
       notification: adjustedNotification,
       state: .running,
       targetDate: targetDate,
-      remainingDuration: duration
+      remainingDuration: duration,
+      showCountdown: showCountdown
     )
     try updateTimer(timer)
+    await syncCountdown(for: timer)
     return timer
+  }
+
+  /// Shows the countdown of a running timer, or removes it. Without a Live Activity (iOS before
+  /// 16.2, Live Activities off, or no Widget Extension) the timer still ends with its notification.
+  private func syncCountdown(for timer: ComRaidTimer) async {
+    if timer.showCountdown, timer.state == .running, let targetDate = timer.targetDate {
+      _ = await countdownActivities.start(
+        id: timer.id,
+        title: timer.notification.title,
+        body: timer.notification.body,
+        endsAt: targetDate
+      )
+    } else {
+      await countdownActivities.end(id: timer.id)
+    }
+  }
+
+  private func endCountdown(id: String) {
+    let activities = countdownActivities
+    Task { await activities.end(id: id) }
   }
 
   @discardableResult
@@ -898,6 +924,7 @@ public actor ComRaid {
     state.schedules.removeAll { $0.notification.id == id }
     requireLocalNotificationScheduler().cancel(id: id)
     try currentStore.write(state)
+    endCountdown(id: id)
     return timer
   }
 
@@ -912,12 +939,14 @@ public actor ComRaid {
     timer.targetDate = targetDate
     try await schedule(.init(notification: timer.notification, triggerDate: targetDate))
     try updateTimer(timer)
+    await syncCountdown(for: timer)
     return timer
   }
 
   public func cancelTimer(id: String) throws {
     let currentStore = try configuredStore()
     requireLocalNotificationScheduler().cancel(id: id)
+    endCountdown(id: id)
     var state = currentStore.read()
     state.schedules.removeAll { $0.notification.id == id }
     if let index = state.timers.firstIndex(where: { $0.id == id }) {
@@ -1048,6 +1077,7 @@ public actor ComRaid {
   }
 
   private func onAppForeground() async {
+    await countdownActivities.endExpired(now: clock())
     await activityTracker?.scheduleFlush()
     // In-app messages are fetched on every real foreground, independent of the session debounce below,
     // and in their own task so a slow network never delays recording the session.
