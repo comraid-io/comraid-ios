@@ -23,3 +23,7 @@ xcuserdata/
 *~
 .DS_Store
 .worktrees/
+
+# Firebase / Google service config: per developer, never committed
+google-services.json
+GoogleService-Info.plist
