@@ -892,7 +892,7 @@ Do **not** tag `v0.2.0`. Bump `ComRaid.podspec` `spec.version` first, keep `Pack
 
 ```bash
 pod lib lint ComRaid.podspec
-xcodebuild -scheme ComRaid -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' test
+xcodebuild -scheme ComRaid-Package -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' test
 git tag 0.2.0
 git push origin 0.2.0
 ```
@@ -904,6 +904,6 @@ SPM consumers resolve the tag directly from the GitHub repo, so pushing the tag 
 `Package.swift` is iOS-only (no macOS host target). Host `swift test` is not supported; run the SwiftPM scheme on a simulator (pin `OS=` when multiple runtimes exist):
 
 ```bash
-xcodebuild -scheme ComRaid -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' build test
+xcodebuild -scheme ComRaid-Package -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' build test
 pod lib lint ComRaid.podspec
 ```
