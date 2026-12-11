@@ -16,6 +16,8 @@ public actor ComRaid {
   private var ackQueue: AckQueue?
   /// Tracks Live activities the host app started (see `trackActivity`).
   var activityTracker: ActivityTracker?
+  /// Sends Apple's push-to-start token so a countdown push can start a Live Activity.
+  var startTokenReporter: StartTokenReporter?
   private var deviceProperties: DeviceProperties?
   private var externalUserId: String?
   private var deviceInfoProvider: DeviceInfoProvider = { SystemDeviceInfo.collect() }
@@ -28,6 +30,8 @@ public actor ComRaid {
   private var localNotificationScheduler: (any LocalNotificationScheduling)?
   /// Injectable shown-notification removal (defaults to `UNUserNotificationCenter`).
   private var deliveredNotificationCenter: (any DeliveredNotificationCenter)?
+  /// Shows the ticking countdown of a timer as a Live Activity (injectable for tests).
+  var countdownActivities: any CountdownActivityControlling = SystemCountdownActivities()
   /// Injectable clock for schedule / timer remaining calculations (tests).
   private var clock: @Sendable () -> Date = { Date() }
   /// Flushes queued ACKs on app foreground (NSE / background helpers flush separately).
@@ -99,6 +103,7 @@ public actor ComRaid {
     )
     ackQueue = queue
     replaceActivityTracker(api: api!, retryDelays: ActivityTracker.defaultRetryDelays)
+    replaceStartTokenReporter(api: api!, observe: true)
     deviceProperties = nil
     externalUserId = credentials.externalUserId
     pendingRegisterAfterToken = false
@@ -137,7 +142,8 @@ public actor ComRaid {
     scheduleClock: (@Sendable () -> Date)? = nil,
     inAppDisplay: (any InAppDisplay)? = nil,
     activityRetryDelays: [TimeInterval] = [],
-    deliveredNotificationCenter: (any DeliveredNotificationCenter)? = nil
+    deliveredNotificationCenter: (any DeliveredNotificationCenter)? = nil,
+    countdownActivities: (any CountdownActivityControlling)? = nil
   ) throws {
     let trimmedAppId = configuration.appId.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedAppId.isEmpty else {
@@ -160,7 +166,9 @@ public actor ComRaid {
     )
     self.localNotificationScheduler = localNotificationScheduler
     self.deliveredNotificationCenter = deliveredNotificationCenter
+    if let countdownActivities { self.countdownActivities = countdownActivities }
     replaceActivityTracker(api: api!, retryDelays: activityRetryDelays)
+    replaceStartTokenReporter(api: api!, observe: false)
     if let scheduleClock { self.clock = scheduleClock }
     deviceProperties = nil
     externalUserId = subscriptionStore.externalUserId
@@ -194,6 +202,8 @@ public actor ComRaid {
     ackQueue = nil
     if let old = activityTracker { Task { await old.cancelAll() } }
     activityTracker = nil
+    if let old = startTokenReporter { Task { await old.cancel() } }
+    startTokenReporter = nil
     localNotificationScheduler = nil
     deliveredNotificationCenter = nil
     clock = { Date() }
@@ -255,6 +265,9 @@ public actor ComRaid {
     await inAppFetchTask?.value
   }
 
+  /// Test seam: whether a failed push token update is waiting for a retry.
+  var isTokenDirtyForTests: Bool { store?.isTokenDirty ?? false }
+
   /// Test seam: simulate process background without UIKit notifications.
   func handleAppBackgroundForTests() {
     handleDidEnterBackground()
@@ -273,10 +286,25 @@ public actor ComRaid {
       try? await register(tokenWaitTimeout: 0)
       return
     }
-    if let store = subscriptionStore,
-       let subscriptionId = store.subscriptionId, !subscriptionId.isEmpty,
-       let credential = store.credential, !credential.isEmpty {
-      try? await onPushTokenRefresh()
+    if let credentials = subscriptionStore,
+       let subscriptionId = credentials.subscriptionId, !subscriptionId.isEmpty,
+       let credential = credentials.credential, !credential.isEmpty {
+      do {
+        try await onPushTokenRefresh()
+      } catch {
+        // Offline or a server error: remember it so the next foreground / launch retries.
+        self.store?.setTokenDirty(true)
+      }
+    }
+  }
+
+  /// Retries a token update that failed earlier. The flag is cleared by a successful refresh.
+  func retryDirtyTokenIfNeeded() async {
+    guard let local = store, local.isTokenDirty, hasRegisteredSubscription() else { return }
+    do {
+      try await onPushTokenRefresh()
+    } catch {
+      // Still failing: keep the flag for the next foreground.
     }
   }
 
@@ -453,11 +481,13 @@ public actor ComRaid {
       subscriptionCredential: store.credential
     )
     store.save(subscriptionId: result.subscriptionId, credential: result.credential)
+    self.store?.setTokenDirty(false)
     sessionTracker.markSessionRecorded()
     // A fresh install has no Subscription at launch, so its foreground fetch could not run: do it now.
     needsInAppForegroundFetch = false
     startInAppFetch()
     await activityTracker?.scheduleFlush()
+    await startTokenReporter?.flush()
   }
 
   /// Token rotation: replace-token when credential exists, else full register.
@@ -473,12 +503,14 @@ public actor ComRaid {
         token: token,
         properties: resolvedProperties()
       )
+      self.store?.setTokenDirty(false)
     } else {
       let result = try await api.register(
         token: token,
         properties: resolvedProperties(),
         subscriptionCredential: nil
       )
+      self.store?.setTokenDirty(false)
       store.save(subscriptionId: result.subscriptionId, credential: result.credential)
       needsInAppForegroundFetch = false
       startInAppFetch()
@@ -508,6 +540,7 @@ public actor ComRaid {
       startInAppFetch()
     }
     await activityTracker?.scheduleFlush()
+    await startTokenReporter?.flush()
   }
 
   public func logout() async throws {
@@ -845,6 +878,7 @@ public actor ComRaid {
     let scheduler = requireLocalNotificationScheduler()
     scheduler.cancel(id: id)
     scheduler.removeDelivered(id: id)
+    endCountdown(id: id)
     var state = currentStore.read()
     state.schedules.removeAll { $0.notification.id == id }
     if let index = state.timers.firstIndex(where: { $0.id == id }) {
@@ -861,27 +895,74 @@ public actor ComRaid {
     id: String,
     duration: TimeInterval,
     notification: ComRaidNotification,
-    showCountdown: Bool = false
+    showCountdown: Bool = false,
+    countdownStyle: ComRaidCountdownStyle = .top
   ) async throws -> ComRaidTimer {
     guard duration.isFinite, duration > 0 else { throw ComRaidError.triggerMustBeInFuture }
-    // iOS draws no countdown, but rejects what Android would reject.
     guard !showCountdown || duration <= Self.maxCountdownDuration else {
       throw ComRaidError.invalidDuration("A countdown can be at most 24 hours")
     }
     let targetDate = clock().addingTimeInterval(duration)
     var adjustedNotification = notification
     adjustedNotification.id = id
-    try await schedule(.init(notification: adjustedNotification, triggerDate: targetDate))
-
     let timer = ComRaidTimer(
       id: id,
       notification: adjustedNotification,
       state: .running,
       targetDate: targetDate,
-      remainingDuration: duration
+      remainingDuration: duration,
+      showCountdown: showCountdown,
+      countdownStyle: countdownStyle
     )
+    try await arm(timer, at: targetDate)
     try updateTimer(timer)
     return timer
+  }
+
+  /// Starts the timer's countdown and schedules the notification that ends it. A right-side countdown
+  /// is its own ending, so it gets that notification only when no Live Activity can be shown.
+  private func arm(_ timer: ComRaidTimer, at target: Date) async throws {
+    let request = ComRaidScheduleRequest(notification: timer.notification, triggerDate: target)
+    if timer.showCountdown, timer.countdownStyle == .rightSide {
+      try validate(request)
+      if await startCountdown(for: timer, endsAt: target) {
+        requireLocalNotificationScheduler().cancel(id: timer.id)
+        let currentStore = try configuredStore()
+        var state = currentStore.read()
+        state.schedules.removeAll { $0.notification.id == timer.id }
+        try currentStore.write(state)
+      } else {
+        try await schedule(request)
+      }
+      return
+    }
+    try await schedule(request)
+    await syncCountdown(for: timer)
+  }
+
+  private func startCountdown(for timer: ComRaidTimer, endsAt: Date) async -> Bool {
+    await countdownActivities.start(
+      id: timer.id,
+      title: timer.notification.title,
+      body: timer.notification.body,
+      endsAt: endsAt,
+      style: timer.countdownStyle
+    )
+  }
+
+  /// Shows the countdown of a running timer, or removes it. Without a Live Activity (iOS before
+  /// 16.2, Live Activities off, or no Widget Extension) the timer still ends with its notification.
+  private func syncCountdown(for timer: ComRaidTimer) async {
+    if timer.showCountdown, timer.state == .running, let targetDate = timer.targetDate {
+      _ = await startCountdown(for: timer, endsAt: targetDate)
+    } else {
+      await countdownActivities.end(id: timer.id)
+    }
+  }
+
+  private func endCountdown(id: String) {
+    let activities = countdownActivities
+    Task { await activities.end(id: id) }
   }
 
   @discardableResult
@@ -889,6 +970,11 @@ public actor ComRaid {
     let currentStore = try configuredStore()
     var state = currentStore.read()
     guard let index = state.timers.firstIndex(where: { $0.id == id }) else { throw ComRaidError.timerNotFound }
+    if Self.completeIfExpired(&state.timers[index], now: clock()) {
+      try currentStore.write(state)
+      endCountdown(id: id)
+      throw ComRaidError.timerNotPaused
+    }
     var timer = state.timers[index]
     guard timer.state == .running, let targetDate = timer.targetDate else { throw ComRaidError.timerNotPaused }
     timer.remainingDuration = max(0, targetDate.timeIntervalSince(clock()))
@@ -898,19 +984,26 @@ public actor ComRaid {
     state.schedules.removeAll { $0.notification.id == id }
     requireLocalNotificationScheduler().cancel(id: id)
     try currentStore.write(state)
+    endCountdown(id: id)
     return timer
   }
 
   @discardableResult
   public func resumeTimer(id: String) async throws -> ComRaidTimer {
     let currentStore = try configuredStore()
-    let state = currentStore.read()
-    guard var timer = state.timers.first(where: { $0.id == id }) else { throw ComRaidError.timerNotFound }
+    var state = currentStore.read()
+    guard let index = state.timers.firstIndex(where: { $0.id == id }) else { throw ComRaidError.timerNotFound }
+    if Self.completeIfExpired(&state.timers[index], now: clock()) {
+      try currentStore.write(state)
+      endCountdown(id: id)
+      throw ComRaidError.timerNotPaused
+    }
+    var timer = state.timers[index]
     guard timer.state == .paused else { throw ComRaidError.timerNotPaused }
     let targetDate = clock().addingTimeInterval(max(timer.remainingDuration, 0.1))
     timer.state = .running
     timer.targetDate = targetDate
-    try await schedule(.init(notification: timer.notification, triggerDate: targetDate))
+    try await arm(timer, at: targetDate)
     try updateTimer(timer)
     return timer
   }
@@ -918,6 +1011,7 @@ public actor ComRaid {
   public func cancelTimer(id: String) throws {
     let currentStore = try configuredStore()
     requireLocalNotificationScheduler().cancel(id: id)
+    endCountdown(id: id)
     var state = currentStore.read()
     state.schedules.removeAll { $0.notification.id == id }
     if let index = state.timers.firstIndex(where: { $0.id == id }) {
@@ -928,7 +1022,32 @@ public actor ComRaid {
   }
 
   public func timers() throws -> [ComRaidTimer] {
-    try configuredStore().read().timers
+    try completeExpiredTimers()
+  }
+
+  /// A running timer whose end has passed has fired its notification: report and store it as completed.
+  @discardableResult
+  private func completeExpiredTimers() throws -> [ComRaidTimer] {
+    let currentStore = try configuredStore()
+    var state = currentStore.read()
+    let now = clock()
+    var changed: [String] = []
+    for index in state.timers.indices where Self.completeIfExpired(&state.timers[index], now: now) {
+      changed.append(state.timers[index].id)
+    }
+    if !changed.isEmpty {
+      try? currentStore.write(state)
+      for id in changed { endCountdown(id: id) }
+    }
+    return state.timers
+  }
+
+  private static func completeIfExpired(_ timer: inout ComRaidTimer, now: Date) -> Bool {
+    guard timer.state == .running, let target = timer.targetDate, target <= now else { return false }
+    timer.state = .completed
+    timer.targetDate = nil
+    timer.remainingDuration = 0
+    return true
   }
 
   private func updateTimer(_ timer: ComRaidTimer) throws {
@@ -991,6 +1110,15 @@ public actor ComRaid {
     return ActivityReadiness(subscriptionId: subscriptionId, credential: credential)
   }
 
+  /// The Subscription to report the push-to-start token under. Unlike activities this needs no login.
+  func startTokenReadiness() -> ActivityReadiness? {
+    guard let store = subscriptionStore,
+          let subscriptionId = store.subscriptionId, !subscriptionId.isEmpty,
+          let credential = store.credential, !credential.isEmpty
+    else { return nil }
+    return ActivityReadiness(subscriptionId: subscriptionId, credential: credential)
+  }
+
   private func requireSubscription() throws -> (String, String) {
     let store = try requireSubscriptionStore()
     guard let subscriptionId = store.subscriptionId, !subscriptionId.isEmpty,
@@ -1048,7 +1176,11 @@ public actor ComRaid {
   }
 
   private func onAppForeground() async {
+    await countdownActivities.endExpired(now: clock())
+    _ = try? completeExpiredTimers()
+    await retryDirtyTokenIfNeeded()
     await activityTracker?.scheduleFlush()
+    await startTokenReporter?.flush()
     // In-app messages are fetched on every real foreground, independent of the session debounce below,
     // and in their own task so a slow network never delays recording the session.
     if needsInAppForegroundFetch {

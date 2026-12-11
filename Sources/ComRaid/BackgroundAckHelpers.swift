@@ -45,7 +45,8 @@ enum BackgroundAckHelpers {
     storageSuiteName: String? = nil,
     configStore: SdkConfigStore? = nil,
     ackStore: (any AckQueueStore)? = nil,
-    transport: (any HttpTransport)? = nil
+    transport: (any HttpTransport)? = nil,
+    flushTimeout: TimeInterval? = nil
   ) async {
     guard let queue = makeQueue(
       storageSuiteName: storageSuiteName,
@@ -55,8 +56,55 @@ enum BackgroundAckHelpers {
     ) else {
       return
     }
+    // Enqueue is durable first; a flush that does not finish in time leaves the ACK queued.
     _ = await queue.enqueueFromPayload(kind: .delivered, data: data)
-    await queue.flush()
+    guard let flushTimeout else {
+      await queue.flush()
+      return
+    }
+    await runWithTimeout(flushTimeout) { await queue.flush() }
+  }
+
+  /// Waits for `work` up to `timeout` seconds, then returns and cancels it (never waits for a
+  /// non-cooperative `work` to finish).
+  static func runWithTimeout(
+    _ timeout: TimeInterval,
+    _ work: @escaping @Sendable () async -> Void
+  ) async {
+    let gate = OnceGate()
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      gate.set(continuation)
+      let worker = Task {
+        await work()
+        gate.fire()
+      }
+      Task {
+        try? await Task.sleep(nanoseconds: UInt64(max(0, timeout) * 1_000_000_000))
+        worker.cancel()
+        gate.fire()
+      }
+    }
+  }
+
+  private final class OnceGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var fired = false
+
+    func set(_ c: CheckedContinuation<Void, Never>) {
+      lock.lock()
+      defer { lock.unlock() }
+      continuation = c
+    }
+
+    func fire() {
+      lock.lock()
+      let c = fired ? nil : continuation
+      fired = true
+      continuation = nil
+      lock.unlock()
+      c?.resume()
+    }
   }
 
   /// Handle an incoming remote notification: enqueue delivered ACK and register actions.
