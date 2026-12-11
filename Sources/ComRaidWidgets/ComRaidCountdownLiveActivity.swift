@@ -29,7 +29,8 @@ public struct ComRaidCountdownLiveActivity: Widget {
           Text(context.attributes.body).font(.subheadline).foregroundStyle(.secondary)
         }
         Spacer(minLength: 8)
-        ComRaidCountdownText(endDate: context.state.endDate, isStale: context.isStale)
+        ComRaidCountdownText(
+          endDate: context.state.endDate, isStale: context.isStale, restsAtZero: context.attributes.restsAtZero)
           .font(.title.monospacedDigit())
       }
       .padding()
@@ -39,7 +40,8 @@ public struct ComRaidCountdownLiveActivity: Widget {
           Text(context.attributes.title).font(.headline)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          ComRaidCountdownText(endDate: context.state.endDate, isStale: context.isStale)
+          ComRaidCountdownText(
+          endDate: context.state.endDate, isStale: context.isStale, restsAtZero: context.attributes.restsAtZero)
             .font(.title2.monospacedDigit())
         }
         DynamicIslandExpandedRegion(.bottom) {
@@ -48,7 +50,8 @@ public struct ComRaidCountdownLiveActivity: Widget {
       } compactLeading: {
         Image(systemName: "timer")
       } compactTrailing: {
-        ComRaidCountdownText(endDate: context.state.endDate, isStale: context.isStale)
+        ComRaidCountdownText(
+          endDate: context.state.endDate, isStale: context.isStale, restsAtZero: context.attributes.restsAtZero)
           .frame(maxWidth: 56)
           .monospacedDigit()
       } minimal: {
@@ -58,15 +61,16 @@ public struct ComRaidCountdownLiveActivity: Widget {
   }
 }
 
-/// A ticking countdown that reads "Time's up" once it reaches zero.
+/// A ticking countdown. At zero it reads "Time's up", or rests at 00:00 for the right-side style.
 @available(iOS 16.2, *)
 struct ComRaidCountdownText: View {
   let endDate: Date
   let isStale: Bool
+  let restsAtZero: Bool
 
   var body: some View {
     if isStale || endDate <= Date() {
-      Text("Time's up")
+      Text(restsAtZero ? "00:00" : "Time's up")
     } else {
       Text(timerInterval: Date()...endDate, countsDown: true)
         .multilineTextAlignment(.trailing)

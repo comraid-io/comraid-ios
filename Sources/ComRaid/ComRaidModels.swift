@@ -120,6 +120,15 @@ public enum ComRaidAuthorizationStatus: String, Sendable, Equatable {
   case unknown
 }
 
+/// Where a countdown rests. The same names as Android's `CountdownStyle`.
+public enum ComRaidCountdownStyle: String, Codable, Sendable {
+  /// The countdown ends with the timer's own notification. It reads "Time's up" at zero.
+  case top
+  /// The countdown stays at 00:00 until the person taps it, swipes it away or opens the app.
+  /// No second notification is posted.
+  case rightSide
+}
+
 public struct ComRaidTimer: Codable, Sendable, Equatable {
   public enum State: String, Codable, Sendable { case running, paused, cancelled, completed }
 
@@ -130,6 +139,8 @@ public struct ComRaidTimer: Codable, Sendable, Equatable {
   public var remainingDuration: TimeInterval
   /// Whether the timer shows a ticking countdown (a Live Activity on iOS).
   public var showCountdown: Bool
+  /// How the countdown rests at zero.
+  public var countdownStyle: ComRaidCountdownStyle
 
   public init(
     id: String,
@@ -137,7 +148,8 @@ public struct ComRaidTimer: Codable, Sendable, Equatable {
     state: State,
     targetDate: Date?,
     remainingDuration: TimeInterval,
-    showCountdown: Bool = false
+    showCountdown: Bool = false,
+    countdownStyle: ComRaidCountdownStyle = .top
   ) {
     self.id = id
     self.notification = notification
@@ -145,10 +157,11 @@ public struct ComRaidTimer: Codable, Sendable, Equatable {
     self.targetDate = targetDate
     self.remainingDuration = remainingDuration
     self.showCountdown = showCountdown
+    self.countdownStyle = countdownStyle
   }
 
   private enum CodingKeys: String, CodingKey {
-    case id, notification, state, targetDate, remainingDuration, showCountdown
+    case id, notification, state, targetDate, remainingDuration, showCountdown, countdownStyle
   }
 
   /// A timer saved by an earlier version has no `showCountdown`.
@@ -160,6 +173,7 @@ public struct ComRaidTimer: Codable, Sendable, Equatable {
     targetDate = try container.decodeIfPresent(Date.self, forKey: .targetDate)
     remainingDuration = try container.decode(TimeInterval.self, forKey: .remainingDuration)
     showCountdown = try container.decodeIfPresent(Bool.self, forKey: .showCountdown) ?? false
+    countdownStyle = try container.decodeIfPresent(ComRaidCountdownStyle.self, forKey: .countdownStyle) ?? .top
   }
 }
 

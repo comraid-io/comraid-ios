@@ -53,6 +53,28 @@ struct CountdownActivityTests {
     #expect(scheduler.scheduled.map(\.notification.id) == ["t"])
   }
 
+  @Test func rightSideCountdownIsItsOwnEndingAndSchedulesNoNotification() async throws {
+    let scheduler = RecordingLocalNotificationScheduler()
+    let (comraid, activities) = try await make(scheduler: scheduler)
+
+    let timer = try await comraid.startTimer(
+      id: "t", duration: 120, notification: notification, showCountdown: true, countdownStyle: .rightSide)
+
+    #expect(timer.countdownStyle == .rightSide)
+    #expect(await activities.started.count == 1)
+    #expect(scheduler.scheduled.isEmpty)
+  }
+
+  @Test func rightSideCountdownFallsBackToANotificationWhenNoLiveActivityCanStart() async throws {
+    let scheduler = RecordingLocalNotificationScheduler()
+    let (comraid, _) = try await make(scheduler: scheduler, canStart: false)
+
+    try await comraid.startTimer(
+      id: "t", duration: 120, notification: notification, showCountdown: true, countdownStyle: .rightSide)
+
+    #expect(scheduler.scheduled.map(\.notification.id) == ["t"])
+  }
+
   @Test func foregroundEndsCountdownsThatHavePassed() async throws {
     let (comraid, activities) = try await make()
     await comraid.handleAppForegroundForTests()
@@ -100,7 +122,7 @@ private actor FakeCountdownActivities: CountdownActivityControlling {
 
   init(canStart: Bool) { self.canStart = canStart }
 
-  func start(id: String, title: String, body: String, endsAt: Date) -> Bool {
+  func start(id: String, title: String, body: String, endsAt: Date, style: ComRaidCountdownStyle) -> Bool {
     started.append(.init(id: id, title: title, endsAt: endsAt))
     return canStart
   }

@@ -25,11 +25,16 @@ public struct ComRaidCountdownAttributes: ActivityAttributes {
   public var timerId: String
   public var title: String
   public var body: String
+  /// A `ComRaidCountdownStyle` raw value. Absent in pushes, which behave as `top`.
+  public var style: String?
 
-  public init(timerId: String, title: String, body: String) {
+  public var restsAtZero: Bool { style == ComRaidCountdownStyle.rightSide.rawValue }
+
+  public init(timerId: String, title: String, body: String, style: ComRaidCountdownStyle? = nil) {
     self.timerId = timerId
     self.title = title
     self.body = body
+    self.style = style?.rawValue
   }
 }
 #endif
@@ -38,7 +43,7 @@ public struct ComRaidCountdownAttributes: ActivityAttributes {
 protocol CountdownActivityControlling: Sendable {
   /// Shows a ticking countdown. Returns false when it cannot (iOS before 16.2, Live Activities
   /// turned off, no Widget Extension): the ordinary notification at the end still fires.
-  func start(id: String, title: String, body: String, endsAt: Date) async -> Bool
+  func start(id: String, title: String, body: String, endsAt: Date, style: ComRaidCountdownStyle) async -> Bool
   func end(id: String) async
   /// Ends countdowns whose time has passed. An activity cannot end itself while the app is not running.
   func endExpired(now: Date) async
@@ -46,12 +51,12 @@ protocol CountdownActivityControlling: Sendable {
 
 /// The real controller: ActivityKit where it exists, nothing elsewhere.
 struct SystemCountdownActivities: CountdownActivityControlling {
-  func start(id: String, title: String, body: String, endsAt: Date) async -> Bool {
+  func start(id: String, title: String, body: String, endsAt: Date, style: ComRaidCountdownStyle) async -> Bool {
     #if canImport(ActivityKit)
     if #available(iOS 16.2, *) {
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
       await end(id: id)
-      let attributes = ComRaidCountdownAttributes(timerId: id, title: title, body: body)
+      let attributes = ComRaidCountdownAttributes(timerId: id, title: title, body: body, style: style)
       let state = ComRaidCountdownAttributes.ContentState(endsAt: endsAt.timeIntervalSince1970)
       do {
         _ = try Activity.request(

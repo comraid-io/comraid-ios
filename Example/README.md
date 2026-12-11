@@ -62,7 +62,10 @@ The SDK never opens links. The example reads `deepLink` in its opened listener a
 
 ## Countdown and pinned
 
-The countdown timer runs as a Live Activity (the `CountdownWidget` extension draws it); pinned is ignored on iOS. The buttons start a 2 minute countdown timer, schedule a pinned Local notification, remove those (`cancel`), and remove a shown push by its delivery id (`removeNotification`). `alert-countdown-pinned.apns` carries both hints (made-up end times); with the app in the foreground the log shows `countdownEndsAt` and `pinnedUntil`.
+The app has the same tabs and buttons as the Android example. On iOS the countdown runs as a Live Activity (the
+`CountdownWidget` extension draws it); pinned is ignored. With the **Right side** style the countdown rests at 00:00
+and no second notification is posted. `alert-countdown-pinned.apns` carries both hints (made-up end times); with the
+app in the foreground the log shows `countdownEndsAt` and `pinnedUntil`.
 
 ## Real APNs delivery
 
