@@ -29,4 +29,17 @@ final class ComRaidStore: @unchecked Sendable {
       defaults.set(data, forKey: key)
     }
   }
+
+  private let tokenDirtyKey = "comraid.token_dirty.v1"
+
+  /// True when a push token update failed and must be retried (next foreground / launch).
+  var isTokenDirty: Bool {
+    lock.withLock { defaults.bool(forKey: tokenDirtyKey) }
+  }
+
+  func setTokenDirty(_ dirty: Bool) {
+    lock.withLock {
+      if dirty { defaults.set(true, forKey: tokenDirtyKey) } else { defaults.removeObject(forKey: tokenDirtyKey) }
+    }
+  }
 }

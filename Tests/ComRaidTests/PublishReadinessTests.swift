@@ -23,7 +23,7 @@ import Testing
     contentsOf: packageRoot().appendingPathComponent("ComRaid.podspec"),
     encoding: .utf8
   )
-  #expect(podspec.contains("spec.version = \"0.1.1\""))
+  #expect(podspec.contains("spec.version = \"0.2.0\""))
   #expect(podspec.contains("tag: spec.version.to_s"))
   #expect(!podspec.contains("\"v#{"))
   #expect(!podspec.contains("\"v\" +"))
@@ -36,7 +36,7 @@ import Testing
     encoding: .utf8
   )
   #expect(readme.contains("## Releasing"))
-  #expect(readme.contains("`0.1.1`"))
+  #expect(readme.contains("`0.2.0`"))
   #expect(
     readme.contains("no `v` prefix") || readme.contains("without a `v` prefix"),
     "README must document tags without a v prefix"

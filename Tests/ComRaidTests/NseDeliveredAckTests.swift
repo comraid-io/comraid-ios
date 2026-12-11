@@ -112,6 +112,54 @@ struct NseDeliveredAckTests {
     #expect(transport.requests.count == 1)
     #expect(transport.requests[0].path == "/deliveries/d-enrich/delivered")
   }
+
+  @Test func hangingAckDoesNotDelayEnrichedContentAndStaysQueued() async throws {
+    let suiteName = "comraid.test.nse-hang.\(UUID().uuidString)"
+    defer { clearSuite(suiteName) }
+    let configStore = SdkConfigStore(suiteName: suiteName)
+    configStore.save(
+      ComRaidConfiguration(
+        appId: "cr_app_hang",
+        apiBaseURL: URL(string: "https://api.test.comraid.io")!,
+        apnsEnvironment: .sandbox,
+        storageSuiteName: suiteName
+      )
+    )
+    let ackStore = InMemoryAckQueueStore()
+    let content = UNMutableNotificationContent()
+    content.userInfo = [
+      "cr_delivery_id": "d-hang",
+      "cr_attribution_token": "tok",
+      "cr_title": "T",
+    ]
+    let request = UNNotificationRequest(identifier: "nse-hang", content: content, trigger: nil)
+
+    let start = Date()
+    let result = await RemoteNotificationDisplay.enrich(
+      request,
+      configStore: configStore,
+      ackStore: ackStore,
+      transport: HangingTransport(),
+      ackFlushTimeout: 0.3
+    )
+    let elapsed = Date().timeIntervalSince(start)
+    #expect(elapsed < 3)
+    #expect(elapsed >= 0.25)
+    _ = result
+
+    let raw = try #require(ackStore.get("comraid:https://api.test.comraid.io:ack-queue"))
+    let items = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as! [[String: Any]]
+    #expect(items.count == 1)
+    #expect(items[0]["deliveryId"] as? String == "d-hang")
+  }
+}
+
+private struct HangingTransport: HttpTransport {
+  func execute(_ request: HttpRequest) async throws -> HttpResponse {
+    // Deliberately ignores cancellation.
+    await withCheckedContinuation { (_: CheckedContinuation<Void, Never>) in }
+    fatalError("unreachable")
+  }
 }
 
 private func clearSuite(_ suiteName: String) {
