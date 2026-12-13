@@ -10,6 +10,8 @@
 		C0DE00000000000000000001 /* ComRaid in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000071 /* ComRaid */; };
 		C0DE00000000000000000002 /* ComRaid in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000072 /* ComRaid */; };
 		C0DE00000000000000000003 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000012 /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C0DE00000000000000000101 /* ComRaidWidgets in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000173 /* ComRaidWidgets */; };
+		C0DE00000000000000000102 /* CountdownWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000112 /* CountdownWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -19,6 +21,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = C0DE00000000000000000032;
 			remoteInfo = NotificationService;
+		};
+		C0DE00000000000000000104 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C0DE00000000000000000060 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C0DE00000000000000000132;
+			remoteInfo = CountdownWidget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -30,6 +39,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				C0DE00000000000000000003 /* NotificationService.appex in Embed Foundation Extensions */,
+				C0DE00000000000000000102 /* CountdownWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -45,12 +55,15 @@
 		C0DE00000000000000000016 /* NotificationService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "NotificationService-Info.plist"; sourceTree = "<group>"; };
 		C0DE00000000000000000017 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		C0DE00000000000000000018 /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
+		C0DE00000000000000000112 /* CountdownWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CountdownWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0DE00000000000000000116 /* CountdownWidget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "CountdownWidget-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		C0DE00000000000000000021 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
 		C0DE00000000000000000022 /* NotificationService */ = {isa = PBXFileSystemSynchronizedRootGroup; path = NotificationService; sourceTree = "<group>"; };
 		C0DE00000000000000000023 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		C0DE00000000000000000122 /* CountdownWidget */ = {isa = PBXFileSystemSynchronizedRootGroup; path = CountdownWidget; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -70,6 +83,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C0DE00000000000000000146 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C0DE00000000000000000101 /* ComRaidWidgets in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -78,6 +99,7 @@
 			children = (
 				C0DE00000000000000000021 /* App */,
 				C0DE00000000000000000022 /* NotificationService */,
+				C0DE00000000000000000122 /* CountdownWidget */,
 				C0DE00000000000000000023 /* Shared */,
 				C0DE00000000000000000051 /* Config */,
 				C0DE00000000000000000052 /* Products */,
@@ -93,6 +115,7 @@
 				C0DE00000000000000000016 /* NotificationService-Info.plist */,
 				C0DE00000000000000000017 /* App.entitlements */,
 				C0DE00000000000000000018 /* NotificationService.entitlements */,
+				C0DE00000000000000000116 /* CountdownWidget-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -102,6 +125,7 @@
 			children = (
 				C0DE00000000000000000011 /* ComRaidExample.app */,
 				C0DE00000000000000000012 /* NotificationService.appex */,
+				C0DE00000000000000000112 /* CountdownWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -121,6 +145,7 @@
 			);
 			dependencies = (
 				C0DE00000000000000000006 /* PBXTargetDependency */,
+				C0DE00000000000000000107 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C0DE00000000000000000021 /* App */,
@@ -157,6 +182,28 @@
 			productReference = C0DE00000000000000000012 /* NotificationService.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		C0DE00000000000000000132 /* CountdownWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0DE00000000000000000194 /* Build configuration list for PBXNativeTarget "CountdownWidget" */;
+			buildPhases = (
+				C0DE00000000000000000145 /* Sources */,
+				C0DE00000000000000000146 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C0DE00000000000000000122 /* CountdownWidget */,
+			);
+			name = CountdownWidget;
+			packageProductDependencies = (
+				C0DE00000000000000000173 /* ComRaidWidgets */,
+			);
+			productName = CountdownWidget;
+			productReference = C0DE00000000000000000112 /* CountdownWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -186,6 +233,7 @@
 			targets = (
 				C0DE00000000000000000031 /* ComRaidExample */,
 				C0DE00000000000000000032 /* NotificationService */,
+				C0DE00000000000000000132 /* CountdownWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -205,6 +253,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C0DE00000000000000000145 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -212,6 +267,11 @@
 			isa = PBXTargetDependency;
 			target = C0DE00000000000000000032 /* NotificationService */;
 			targetProxy = C0DE00000000000000000004 /* PBXContainerItemProxy */;
+		};
+		C0DE00000000000000000107 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C0DE00000000000000000132 /* CountdownWidget */;
+			targetProxy = C0DE00000000000000000104 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -307,6 +367,36 @@
 			};
 			name = Release;
 		};
+		C0DE00000000000000000187 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/CountdownWidget-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				PRODUCT_BUNDLE_IDENTIFIER = io.comraid.example.ios.CountdownWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		C0DE00000000000000000188 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/CountdownWidget-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				PRODUCT_BUNDLE_IDENTIFIER = io.comraid.example.ios.CountdownWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -337,6 +427,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		C0DE00000000000000000194 /* Build configuration list for PBXNativeTarget "CountdownWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0DE00000000000000000187 /* Debug */,
+				C0DE00000000000000000188 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -354,6 +453,10 @@
 		C0DE00000000000000000072 /* ComRaid */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ComRaid;
+		};
+		C0DE00000000000000000173 /* ComRaidWidgets */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ComRaidWidgets;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -22,6 +22,17 @@ final class AppModel: ObservableObject {
   @Published var deepLink: String?
   /// Delivery id of the last received or opened push, used by "Remove push".
   @Published var lastDeliveryId = ""
+  /// What this sample has seen succeed: the SDK has no public "am I registered" call.
+  @Published var registered = UserDefaults.standard.bool(forKey: "registered") {
+    didSet { UserDefaults.standard.set(registered, forKey: "registered") }
+  }
+  @Published var userId = UserDefaults.standard.string(forKey: "userId") {
+    didSet { UserDefaults.standard.set(userId, forKey: "userId") }
+  }
+  @Published var configured = false
+  @Published var notificationsEnabled = false
+  @Published var timerState: ComRaidTimer.State?
+  @Published var reminderPending = false
 
   private var setup: Task<Void, Never>?
 
@@ -44,6 +55,7 @@ final class AppModel: ObservableObject {
         .init(appId: LocalConfig.appId, apiBaseURL: LocalConfig.apiBaseURL, storageSuiteName: appGroup)
       )
       EventLog.add("configured, API \(LocalConfig.apiBaseURL.absoluteString)")
+      configured = true
     } catch {
       EventLog.add("configure failed: \(error). Set COMRAID_APP_ID in Config/Local.xcconfig")
       return
@@ -66,7 +78,7 @@ final class AppModel: ObservableObject {
       opened(event)
     }
 
-    await refreshPermission()
+    await refresh()
     // APNs tokens can change, so ask again on every launch once permission is granted.
     if permission == ComRaidAuthorizationStatus.authorized.rawValue {
       UIApplication.shared.registerForRemoteNotifications()
@@ -91,17 +103,25 @@ final class AppModel: ObservableObject {
   }
 
   func register() async {
-    await run("register") { try await ComRaid.shared.register() }
+    if await run("register", { try await ComRaid.shared.register() }) { registered = true }
   }
 
   func login(externalUserId: String, jwt: String) async {
-    await run("login") {
+    let ok = await run("login") {
       try await ComRaid.shared.login(externalUserId: externalUserId, jwt: jwt.isEmpty ? nil : jwt)
     }
+    if ok { userId = externalUserId }
   }
 
   func logout() async {
-    await run("logout") { try await ComRaid.shared.logout() }
+    if await run("logout", { try await ComRaid.shared.logout() }) { userId = nil }
+  }
+
+  func setAttribute(name: String, value: String) async {
+    await run("setAttributes") {
+      let attributes: [String: Any] = [name: value.isEmpty ? NSNull() : value]
+      try await ComRaid.shared.setAttributes(attributes)
+    }
   }
 
   func optOut() async {
@@ -112,46 +132,97 @@ final class AppModel: ObservableObject {
     await run("optIn") { try await ComRaid.shared.optIn() }
   }
 
+  func optOutInApp() async {
+    await run("optOutInApp") { try await ComRaid.shared.optOutInApp() }
+  }
+
+  func optInInApp() async {
+    await run("optInInApp") { try await ComRaid.shared.optInInApp() }
+  }
+
   func refreshPermission() async {
-    permission = await ComRaid.shared.capabilities().authorizationStatus.rawValue
+    let capabilities = await ComRaid.shared.capabilities()
+    permission = capabilities.authorizationStatus.rawValue
+    notificationsEnabled = capabilities.notificationsEnabled
+  }
+
+  /// Re-reads what the screen shows from the SDK.
+  func refresh() async {
+    guard configured else { return }
+    await refreshPermission()
+    timerState = (try? await ComRaid.shared.timers())?.first { $0.id == Self.timerId }?.state
+    reminderPending =
+      (try? await ComRaid.shared.pendingSchedules())?.contains { $0.notification.id == Self.reminderId } ?? false
   }
 
   func reloadLog() {
     lines = EventLog.lines
   }
 
-  // MARK: Countdown and Pinned (Android only; iOS shows an ordinary notification)
+  // MARK: Local notifications and timers (the same calls as the Android example)
 
-  private static let timerId = "example.countdown"
-  private static let pinnedId = "example.pinned"
+  private static let timerId = "example-countdown"
+  private static let pinnedId = "example-pinned"
+  private static let reminderId = "example-reminder"
 
-  func startCountdownTimer() async {
-    await run("startTimer showCountdown (fires in 15 s)") {
-      try await ComRaid.shared.startTimer(
-        id: Self.timerId,
-        duration: 15,
-        notification: .init(id: Self.timerId, title: "Time's up", body: "The countdown timer finished."),
-        showCountdown: true
-      )
+  func showLocalNotification() async {
+    await run("presentNotification") {
+      try await ComRaid.shared.presentNotification(data: [
+        "cr_title": "Local notification",
+        "cr_body": "Tap to open comraidexample://orders/42",
+        "cr_deep_link": "comraidexample://orders/42",
+      ])
     }
   }
 
-  func schedulePinned() async {
-    await run("schedule pinned (fires in 5 s)") {
+  func showPinned() async {
+    await run("schedule pinned (iOS ignores pinning)") {
       try await ComRaid.shared.schedule(.init(
-        notification: .init(
-          id: Self.pinnedId, title: "Pinned", body: "iOS shows an ordinary notification.", pinned: true
-        ),
-        triggerDate: Date().addingTimeInterval(5)
+        notification: .init(id: Self.pinnedId, title: "Pinned notification", body: "Stays until removed", pinned: true),
+        triggerDate: Date().addingTimeInterval(1)
       ))
     }
   }
 
-  func removeLocalNotifications() async {
-    await run("cancel local notifications") {
-      try await ComRaid.shared.cancel(id: Self.timerId)
-      try await ComRaid.shared.cancel(id: Self.pinnedId)
+  func removePinned() async {
+    await run("cancel pinned") { try await ComRaid.shared.cancel(id: Self.pinnedId) }
+  }
+
+  func startTimer(seconds: TimeInterval, showCountdown: Bool, style: ComRaidCountdownStyle) async {
+    await run("startTimer: \(Int(seconds)) seconds") {
+      try await ComRaid.shared.startTimer(
+        id: Self.timerId,
+        duration: seconds,
+        notification: .init(id: Self.timerId, title: "Timer", body: "Time is up"),
+        showCountdown: showCountdown,
+        countdownStyle: style
+      )
     }
+  }
+
+  func pauseTimer() async {
+    await run("pauseTimer") { try await ComRaid.shared.pauseTimer(id: Self.timerId) }
+  }
+
+  func resumeTimer() async {
+    await run("resumeTimer") { try await ComRaid.shared.resumeTimer(id: Self.timerId) }
+  }
+
+  func cancelTimer() async {
+    await run("cancelTimer") { try await ComRaid.shared.cancelTimer(id: Self.timerId) }
+  }
+
+  func scheduleReminder(minutes: Int) async {
+    await run("schedule: in \(minutes) min") {
+      try await ComRaid.shared.schedule(.init(
+        notification: .init(id: Self.reminderId, title: "Reminder", body: "Scheduled \(minutes) min ago"),
+        triggerDate: Date().addingTimeInterval(TimeInterval(minutes * 60))
+      ))
+    }
+  }
+
+  func cancelReminder() async {
+    await run("cancel reminder") { try await ComRaid.shared.cancel(id: Self.reminderId) }
   }
 
   func removePush() async {
@@ -189,13 +260,19 @@ final class AppModel: ObservableObject {
     return parts.joined(separator: " ")
   }
 
-  private func run(_ name: String, _ work: () async throws -> Void) async {
+  /// Runs an SDK call, logs the outcome and refreshes the screen. Returns whether it succeeded.
+  @discardableResult
+  private func run(_ name: String, _ work: () async throws -> Void) async -> Bool {
     await ready()
+    var ok = true
     do {
       try await work()
       EventLog.add("\(name): ok")
     } catch {
+      ok = false
       EventLog.add("\(name) failed: \(error)")
     }
+    await refresh()
+    return ok
   }
 }

@@ -97,6 +97,55 @@ struct ComRaidTimerTests {
       try await harness.comraid.pauseTimer(id: "focus-1")
     }
   }
+
+  @Test func expiredTimerReportsCompleted() async throws {
+    let harness = try await TimerHarness.make()
+    _ = try await harness.comraid.startTimer(
+      id: "focus-1",
+      duration: 60,
+      notification: .init(id: "focus-1", title: "Focus", body: "Done")
+    )
+    harness.clock.advance(by: 61)
+
+    let timer = try #require(try await harness.comraid.timers().first)
+
+    #expect(timer.state == .completed)
+    #expect(timer.targetDate == nil)
+    #expect(timer.remainingDuration == 0)
+  }
+
+  @Test func runningTimerBeforeEndStaysRunning() async throws {
+    let harness = try await TimerHarness.make()
+    _ = try await harness.comraid.startTimer(
+      id: "focus-1",
+      duration: 60,
+      notification: .init(id: "focus-1", title: "Focus", body: "Done")
+    )
+    harness.clock.advance(by: 30)
+
+    #expect(try await harness.comraid.timers().first?.state == .running)
+  }
+
+  @Test func pauseAndResumeOfExpiredTimerDoNotReschedule() async throws {
+    let harness = try await TimerHarness.make()
+    _ = try await harness.comraid.startTimer(
+      id: "focus-1",
+      duration: 60,
+      notification: .init(id: "focus-1", title: "Focus", body: "Done")
+    )
+    harness.clock.advance(by: 120)
+    harness.scheduler.clear()
+
+    await #expect(throws: ComRaidError.timerNotPaused) {
+      try await harness.comraid.pauseTimer(id: "focus-1")
+    }
+    await #expect(throws: ComRaidError.timerNotPaused) {
+      try await harness.comraid.resumeTimer(id: "focus-1")
+    }
+
+    #expect(harness.scheduler.scheduled.isEmpty)
+    #expect(try await harness.comraid.timers().first?.state == .completed)
+  }
 }
 
 private struct TimerHarness {

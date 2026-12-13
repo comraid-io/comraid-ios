@@ -349,7 +349,28 @@ ObjC / RN-friendly open path equivalent to `handleNotificationResponse`.
 
 #### Countdown and Pinned Notifications
 
-Countdown Notifications and Pinned Notifications are Android features. **iOS shows an ordinary notification**: no ticking countdown, nothing removed at zero, and pinning is ignored. The SDK still exposes the options on receive events (`countdownEndsAt: Date?`, `pinnedUntil: Date?`, nil when not set) so your app can use them, for example to call `removeNotification(id:)` itself. With a Data-only Notification the values travel through `presentNotification`.
+A notification on iOS cannot tick, so a countdown runs as a **Live Activity** (lock screen and Dynamic Island). Pinning is ignored on iOS.
+
+- **Timers:** `startTimer(..., showCountdown: true)` starts a Live Activity that counts down while the timer runs; the "time's up" notification still fires at the end. Pause and cancel remove it; resume starts it again.
+- **Pushes:** a push with `countdown` starts the same Live Activity on iOS 17.2 and later, when the app registered a push-to-start token (the SDK does this for you). Otherwise it arrives as an ordinary alert, so a device never loses the notification.
+- **Setup:** add the `ComRaidWidgets` product to a Widget Extension and include `ComRaidCountdownLiveActivity()` in its bundle, and set `NSSupportsLiveActivities` to YES in your app's Info.plist. Without them, or with Live Activities turned off, or before iOS 16.2, the countdown is skipped and the notification is ordinary.
+- An activity cannot end itself while the app is not running, so it shows "Time's up" at zero and is removed the next time the app comes to the foreground (or after at most 8 hours).
+
+```swift
+// MyWidgets/MyWidgets.swift (Widget Extension target, depends on ComRaidWidgets)
+import ComRaidWidgets
+import SwiftUI
+import WidgetKit
+
+@main
+struct MyWidgets: WidgetBundle {
+  var body: some Widget {
+    ComRaidCountdownLiveActivity()
+  }
+}
+```
+
+The SDK also exposes the options on receive events (`countdownEndsAt: Date?`, `pinnedUntil: Date?`, nil when not set) so your app can use them, for example to call `removeNotification(id:)` itself. With a Data-only Notification the values travel through `presentNotification`.
 
 #### `removeNotification(id:)`
 
@@ -588,7 +609,7 @@ Starts a countdown timer that fires a local notification when complete. `duratio
 | `id` | `String` | Timer id (also forces `notification.id`) |
 | `duration` | `TimeInterval` | Seconds until fire |
 | `notification` | `ComRaidNotification` | Local notification content |
-| `showCountdown` | `Bool` | Android shows a live countdown while the timer runs. iOS shows only the ordinary notification when time is up. When true, `duration` must be at most 24 hours, else `invalidDuration` |
+| `showCountdown` | `Bool` | Shows a live countdown while the timer runs: a notification chronometer on Android, a Live Activity on iOS 16.2 and later (see [Countdown and Pinned Notifications](#countdown-and-pinned-notifications)). When true, `duration` must be at most 24 hours, else `invalidDuration` |
 
 **Returns:** `ComRaidTimer`
 
@@ -865,15 +886,15 @@ Git tags are the SPM release version. Use SemVer **without** a `v` prefix so the
 
 | Tag | Podspec / SPM |
 |-----|---------------|
-| `0.1.1` | `spec.version = "0.1.1"` → fetches `tag: "0.1.1"` |
+| `0.2.0` | `spec.version = "0.2.0"` → fetches `tag: "0.2.0"` |
 
-Do **not** tag `v0.1.1`. Bump `ComRaid.podspec` `spec.version` first, keep `Package.swift` / podspec minimum iOS at **15.0**, then:
+Do **not** tag `v0.2.0`. Bump `ComRaid.podspec` `spec.version` first, keep `Package.swift` / podspec minimum iOS at **15.0**, then:
 
 ```bash
 pod lib lint ComRaid.podspec
-xcodebuild -scheme ComRaid -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' test
-git tag 0.1.1
-git push origin 0.1.1
+xcodebuild -scheme ComRaid-Package -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' test
+git tag 0.2.0
+git push origin 0.2.0
 ```
 
 SPM consumers resolve the tag directly from the GitHub repo, so pushing the tag is the release.
@@ -883,6 +904,6 @@ SPM consumers resolve the tag directly from the GitHub repo, so pushing the tag 
 `Package.swift` is iOS-only (no macOS host target). Host `swift test` is not supported; run the SwiftPM scheme on a simulator (pin `OS=` when multiple runtimes exist):
 
 ```bash
-xcodebuild -scheme ComRaid -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' build test
+xcodebuild -scheme ComRaid-Package -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.4' build test
 pod lib lint ComRaid.podspec
 ```

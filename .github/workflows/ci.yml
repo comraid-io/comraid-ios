@@ -35,7 +35,7 @@ jobs:
       - name: SwiftPM build + test (iOS)
         run: |
           xcodebuild \
-            -scheme ComRaid \
+            -scheme ComRaid-Package \
             -destination '${{ steps.dest.outputs.destination }}' \
             build test
 

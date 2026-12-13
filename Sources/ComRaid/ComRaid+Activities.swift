@@ -13,6 +13,16 @@ extension ComRaid {
     }
   }
 
+  /// Install the reporter of Apple's push-to-start token, stopping the one it replaces.
+  func replaceStartTokenReporter(api: MobileApiClient, observe: Bool) {
+    if let old = startTokenReporter { Task { await old.cancel() } }
+    let reporter = StartTokenReporter(api: api) { [weak self] in
+      await self?.startTokenReadiness()
+    }
+    startTokenReporter = reporter
+    if observe { Task { await reporter.startObserving() } }
+  }
+
   /// Start tracking a running Live activity. Used by `trackActivity` and by tests with a fake handle.
   func track(handle: any LiveActivityHandle, id: String, type: String) async {
     await activityTracker?.track(handle: handle, id: id, type: type)

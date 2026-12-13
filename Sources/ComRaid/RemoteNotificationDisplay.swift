@@ -9,6 +9,8 @@ public enum RemoteNotificationDisplay {
   public static let actionsCategoryIdentifier = "comraid.actions"
 
   static let imageTimeout: TimeInterval = 10
+  /// Cap on the delivered-ACK flush inside the NSE (the extension has ~30s in total).
+  static let ackFlushTimeout: TimeInterval = 5
   static let imageMaxBytes = 5 * 1024 * 1024
 
   public static func content(from data: [String: String]) -> UNMutableNotificationContent {
@@ -71,9 +73,22 @@ public enum RemoteNotificationDisplay {
     storageSuiteName: String? = nil,
     configStore: SdkConfigStore?,
     ackStore: (any AckQueueStore)?,
-    transport: (any HttpTransport)?
+    transport: (any HttpTransport)?,
+    ackFlushTimeout: TimeInterval? = nil
   ) async -> UNNotificationContent {
+    let ackTimeout = ackFlushTimeout ?? Self.ackFlushTimeout
     let data = PushPayload.fromUserInfo(request.content.userInfo)
+    // ACK runs concurrently with image work and is capped; an unfinished flush stays queued.
+    let ack = Task {
+      await BackgroundAckHelpers.acknowledgeDelivered(
+        data: data,
+        storageSuiteName: storageSuiteName,
+        configStore: configStore,
+        ackStore: ackStore,
+        transport: transport,
+        flushTimeout: ackTimeout
+      )
+    }
     await registerCategories(from: data)
     let attachment: UNNotificationAttachment?
     if let imageUrl = PushPayload.display(data).imageUrl {
@@ -81,13 +96,7 @@ public enum RemoteNotificationDisplay {
     } else {
       attachment = nil
     }
-    await BackgroundAckHelpers.acknowledgeDelivered(
-      data: data,
-      storageSuiteName: storageSuiteName,
-      configStore: configStore,
-      ackStore: ackStore,
-      transport: transport
-    )
+    await ack.value
     return applyingEnrichments(to: request, data: data, imageAttachment: attachment)
   }
 

@@ -301,7 +301,8 @@ func defaultInAppWindow() -> UIWindow? {
     .perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue() as? UIApplication
   else { return nil }
   let scenes = application.connectedScenes.compactMap { $0 as? UIWindowScene }
-  let active = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-  return active?.windows.first(where: \.isKeyWindow) ?? active?.windows.first
+  // No fallback to a background/inactive scene: the user can't see it, so the message must wait (not be ACKed as shown).
+  guard let active = scenes.first(where: { $0.activationState == .foregroundActive }) else { return nil }
+  return active.windows.first(where: \.isKeyWindow) ?? active.windows.first
 }
 #endif
