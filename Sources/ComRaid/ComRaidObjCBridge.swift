@@ -789,7 +789,7 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     )
   }
 
-  /// `showCountdown` and `pinned` are validated; iOS shows an ordinary notification.
+  /// Same as the form with a countdown style, with the style `top`.
   @objc public func startTimer(
     id: String,
     title: String,
@@ -803,9 +803,47 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     pinnedDurationMillis: Double,
     completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
   ) {
+    startTimer(
+      id: id,
+      title: title,
+      body: body,
+      durationMillis: durationMillis,
+      requestedPrecision: requestedPrecision,
+      fallbackPolicy: fallbackPolicy,
+      userInfo: userInfo,
+      showCountdown: showCountdown,
+      countdownStyle: ComRaidCountdownStyle.top.rawValue,
+      pinned: pinned,
+      pinnedDurationMillis: pinnedDurationMillis,
+      completion: completion
+    )
+  }
+
+  /// `countdownStyle` is `top` or `rightSide`. `pinned` is accepted and ignored by iOS.
+  @objc public func startTimer(
+    id: String,
+    title: String,
+    body: String,
+    durationMillis: Double,
+    requestedPrecision: String,
+    fallbackPolicy: String,
+    userInfo: NSDictionary,
+    showCountdown: Bool,
+    countdownStyle: String,
+    pinned: Bool,
+    pinnedDurationMillis: Double,
+    completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
+  ) {
     let safeUserInfo = stringDictionary(userInfo)
     Task {
       do {
+        guard let style = ComRaidCountdownStyle(rawValue: countdownStyle) else {
+          throw NSError(
+            domain: "ComRaid",
+            code: 1004,
+            userInfo: [NSLocalizedDescriptionKey: "Unsupported countdown style '\(countdownStyle)'"]
+          )
+        }
         let fallbackReason = try precisionFallback(
           requestedPrecision: requestedPrecision,
           fallbackPolicy: fallbackPolicy
@@ -821,7 +859,8 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
             pinned: pinned,
             pinnedDuration: Self.pinnedDuration(millis: pinnedDurationMillis)
           ),
-          showCountdown: showCountdown
+          showCountdown: showCountdown,
+          countdownStyle: style
         )
         completion([
           "id": id,
