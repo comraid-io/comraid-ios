@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The Objective-C bridge's `startTimer` takes a countdown style (`top` or `rightSide`), so React Native can use it.
+
 ## 0.2.0
 
 - A timer started with `showCountdown` now shows a ticking countdown as a Live Activity on iOS 16.2 and later. Add the new `ComRaidWidgets` product to a Widget Extension to draw it.
