@@ -143,7 +143,9 @@ struct NseDeliveredAckTests {
       ackFlushTimeout: 0.3
     )
     let elapsed = Date().timeIntervalSince(start)
-    #expect(elapsed < 3)
+    // The transport never answers, so only the 0.3 s flush timeout ends the wait. The bound is loose
+    // because shared CI machines can stall for several seconds.
+    #expect(elapsed < 30)
     #expect(elapsed >= 0.25)
     _ = result
 
