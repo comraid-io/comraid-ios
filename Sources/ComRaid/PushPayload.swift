@@ -46,6 +46,7 @@ enum PushPayload {
     "cr_thread_id",
     "cr_priority",
     "cr_countdown_ends_at",
+    "cr_countdown_style",
     "cr_pinned_until",
     "cr_activity_id",
     "cr_activity_type",

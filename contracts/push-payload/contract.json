@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "reserved_prefix": "cr_",
   "reservation_rule": "Any data key with the cr_ prefix is reserved. Only ComRaid writes Reserved keys. The API rejects caller-supplied cr_ keys in Message create, Draft save, and Test send; pushsend assemble also drops caller Attribution keys before the Provider adapters write.",
   "fcm_covers": "android_only",
@@ -151,6 +151,17 @@
         "fcm_data": "when set",
         "apns_alert": "when set",
         "apns_data_only": "when set"
+      }
+    },
+    {
+      "name": "cr_countdown_style",
+      "kind": "presentation_hint",
+      "meaning": "Where a Countdown Notification draws its timer. Absent means top: the notification header, and the notification goes at zero. right_side puts the timer to the right of the title and body and leaves it at 00:00 until dismissed (ADR 0022). Written only together with cr_countdown_ends_at.",
+      "encoding": "right_side (the only value written; any other value is read as top)",
+      "presence": {
+        "fcm_data": "when the countdown style is right_side",
+        "apns_alert": "when the countdown style is right_side",
+        "apns_data_only": "when the countdown style is right_side"
       }
     },
     {
