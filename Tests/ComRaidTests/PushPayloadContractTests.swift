@@ -26,7 +26,7 @@ private enum PushPayloadContractFixtures {
   let contract = try JSONDecoder().decode(PushPayloadContractFile.self, from: data)
   let contractNames = Set(contract.keys.map(\.name))
   #expect(PushPayload.reservedKeys == contractNames)
-  #expect(contractNames.count == 25)
+  #expect(contractNames.count == 26)
 }
 
 /// Seam: `PushPayload.fromUserInfo` → `RemoteMessageMapper.toEvent`.
@@ -39,7 +39,7 @@ private enum PushPayloadContractFixtures {
   .filter { $0.pathExtension == "json" }
   .sorted { $0.lastPathComponent < $1.lastPathComponent }
 
-  #expect(files.count == 14)
+  #expect(files.count == 16)
 
   for file in files {
     let data = try Data(contentsOf: file)
