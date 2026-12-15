@@ -219,6 +219,9 @@ struct MobileApiClient: Sendable {
     for (key, value) in properties.extras {
       device[key] = value
     }
+    if properties.isEmulator == true {
+      device["is_emulator"] = true
+    }
     if !device.isEmpty {
       payload["device"] = device
     }

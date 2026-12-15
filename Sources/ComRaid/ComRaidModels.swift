@@ -247,7 +247,10 @@ extension ComRaidError {
     case .apiError(let message):
       return message
     case .tokenTimeout:
-      return "Timed out waiting for the APNs device token"
+      return "Timed out waiting for the APNs device token. Check that the app forwards the token from "
+        + "application(_:didRegisterForRemoteNotificationsWithDeviceToken:) to ComRaid.shared.setAPNsDeviceToken(_:), "
+        + "that the Push Notifications capability (aps-environment entitlement) is enabled, "
+        + "that you are not on a Simulator without push support, and that the device has a network connection."
     case .invalidDuration(let message):
       return message
     }
@@ -270,6 +273,9 @@ public struct DeviceProperties: Sendable, Equatable {
   public var language: String?
   public var country: String?
   public var extras: [String: String]
+  /// `true` when running on the Simulator or as an iOS app on a Mac. Sent as `device.is_emulator`;
+  /// `nil` (the default) on real devices, so their payload is unchanged.
+  public var isEmulator: Bool?
 
   public init(
     appVersion: String? = nil,
@@ -281,7 +287,8 @@ public struct DeviceProperties: Sendable, Equatable {
     timezone: String? = nil,
     language: String? = nil,
     country: String? = nil,
-    extras: [String: String] = [:]
+    extras: [String: String] = [:],
+    isEmulator: Bool? = nil
   ) {
     self.appVersion = appVersion
     self.sdkVersion = sdkVersion
@@ -293,5 +300,6 @@ public struct DeviceProperties: Sendable, Equatable {
     self.language = language
     self.country = country
     self.extras = extras
+    self.isEmulator = isEmulator
   }
 }
