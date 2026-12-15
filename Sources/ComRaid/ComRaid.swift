@@ -273,6 +273,17 @@ public actor ComRaid {
     handleDidEnterBackground()
   }
 
+  /// Forward `application(_:didFailToRegisterForRemoteNotificationsWithError:)` so `register()` fails
+  /// at once with an `apiError` that names the likely causes, instead of waiting out `tokenTimeout`.
+  /// A later token still registers automatically.
+  public func didFailToRegisterForRemoteNotifications(_ error: Error) async {
+    let detail = (error as NSError).localizedDescription
+    let message = "iOS could not register for remote notifications: \(detail). Likely causes: the "
+      + "Push Notifications capability (aps-environment entitlement) is missing from the app, the app is running "
+      + "on a Simulator without push support, or the device has no network connection."
+    await apnsTokenProvider?.failRegistration(.apiError(message))
+  }
+
   /// Forward the APNs device token from `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`.
   /// When a Subscription credential already exists, calls `/token` automatically.
   /// When a prior `register` timed out waiting for this token, registers automatically.
@@ -470,6 +481,10 @@ public actor ComRaid {
       } catch ComRaidError.tokenTimeout {
         pendingRegisterAfterToken = true
         throw ComRaidError.tokenTimeout
+      } catch let error as ComRaidError {
+        // Only a token failure reaches this point, so a token that arrives later still registers.
+        if case .apiError = error { pendingRegisterAfterToken = true }
+        throw error
       }
     } else {
       token = try await tokens.currentToken()
