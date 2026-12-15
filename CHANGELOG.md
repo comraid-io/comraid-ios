@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - On the Simulator, and for an iOS app running on a Mac, the `device` map sent at registration now has `is_emulator: true`. Real iPhones and iPads send the same payload as before. `DeviceProperties` has a new optional `isEmulator` field.
 - New `didFailToRegisterForRemoteNotifications(_:)`. Call it from `application(_:didFailToRegisterForRemoteNotificationsWithError:)` and `register()` fails at once with a `ComRaidError.apiError` whose message names the likely causes (missing `aps-environment` entitlement or Push Notifications capability, Simulator, no network), instead of waiting out `tokenTimeout`. A token that arrives later still registers.
