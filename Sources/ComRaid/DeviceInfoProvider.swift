@@ -38,7 +38,8 @@ enum SystemDeviceInfo {
       locale: localeTag.nilIfBlank,
       timezone: TimeZone.current.identifier.nilIfBlank,
       language: languageCode?.nilIfBlank,
-      country: regionCode?.nilIfBlank
+      country: regionCode?.nilIfBlank,
+      isEmulator: isEmulatorEnvironment() ? true : nil
     )
   }
 
@@ -53,6 +54,26 @@ enum SystemDeviceInfo {
   #endif
 }
 
+/// True on the Simulator or when an iOS app runs on a Mac. The inputs are injectable for tests.
+func isEmulatorEnvironment(
+  isSimulatorBuild: Bool = {
+    #if targetEnvironment(simulator)
+    return true
+    #else
+    return false
+    #endif
+  }(),
+  isiOSAppOnMac: Bool = {
+    if #available(iOS 14.0, macOS 11.0, *) {
+      return ProcessInfo.processInfo.isiOSAppOnMac
+    }
+    return false
+  }(),
+  isMacCatalystApp: Bool = ProcessInfo.processInfo.isMacCatalystApp
+) -> Bool {
+  isSimulatorBuild || isiOSAppOnMac || isMacCatalystApp
+}
+
 func mergeDeviceProperties(auto: DeviceProperties, override: DeviceProperties?) -> DeviceProperties {
   guard let override else { return auto }
   return DeviceProperties(
@@ -65,7 +86,8 @@ func mergeDeviceProperties(auto: DeviceProperties, override: DeviceProperties?) 
     timezone: override.timezone ?? auto.timezone,
     language: override.language ?? auto.language,
     country: override.country ?? auto.country,
-    extras: auto.extras.merging(override.extras) { _, new in new }
+    extras: auto.extras.merging(override.extras) { _, new in new },
+    isEmulator: override.isEmulator ?? auto.isEmulator
   )
 }
 

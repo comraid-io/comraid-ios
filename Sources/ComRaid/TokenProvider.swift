@@ -8,14 +8,31 @@ protocol TokenProvider: Sendable {
 actor StoredAPNsTokenProvider: TokenProvider {
   private var hexToken: String?
   private var waiters: [UUID: CheckedContinuation<String, Error>] = [:]
+  /// A push registration failure nobody was waiting for yet; the next waiter receives it.
+  private var pendingFailure: ComRaidError?
 
   func setDeviceToken(_ tokenData: Data) {
     let hex = tokenData.map { String(format: "%02x", $0) }.joined()
     hexToken = hex
+    pendingFailure = nil
     let pending = waiters
     waiters.removeAll()
     for continuation in pending.values {
       continuation.resume(returning: hex)
+    }
+  }
+
+  /// Fails every waiter now. With no waiter, remembers the failure for the next `waitForToken`.
+  func failRegistration(_ error: ComRaidError) {
+    guard hexToken == nil || hexToken?.isEmpty == true else { return }
+    guard !waiters.isEmpty else {
+      pendingFailure = error
+      return
+    }
+    let pending = waiters
+    waiters.removeAll()
+    for continuation in pending.values {
+      continuation.resume(throwing: error)
     }
   }
 
@@ -30,6 +47,10 @@ actor StoredAPNsTokenProvider: TokenProvider {
   func waitForToken(timeout: TimeInterval) async throws -> String {
     if let hexToken, !hexToken.isEmpty {
       return hexToken
+    }
+    if let failure = pendingFailure {
+      pendingFailure = nil
+      throw failure
     }
     let id = UUID()
     return try await withCheckedThrowingContinuation { continuation in

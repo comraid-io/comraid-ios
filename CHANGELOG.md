@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- On the Simulator, and for an iOS app running on a Mac, the `device` map sent at registration now has `is_emulator: true`. Real iPhones and iPads send the same payload as before. `DeviceProperties` has a new optional `isEmulator` field.
+- New `didFailToRegisterForRemoteNotifications(_:)`. Call it from `application(_:didFailToRegisterForRemoteNotificationsWithError:)` and `register()` fails at once with a `ComRaidError.apiError` whose message names the likely causes (missing `aps-environment` entitlement or Push Notifications capability, Simulator, no network), instead of waiting out `tokenTimeout`. A token that arrives later still registers.
+- The `tokenTimeout` message now names the same causes and the AppDelegate forwarding step.
+- Keychain writes check their result. A duplicate item is updated in place. If the Keychain refuses a write, the value is kept in memory for the process and the status code is logged (never the value).
+
 ## 0.2.1
 
 - The Objective-C bridge's `startTimer` takes a countdown style (`top` or `rightSide`), so React Native can use it.
