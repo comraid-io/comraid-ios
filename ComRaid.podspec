@@ -1,6 +1,6 @@
 Pod::Spec.new do |spec|
   spec.name = "ComRaid"
-  spec.version = "0.2.3"
+  spec.version = "0.2.4"
   spec.summary = "Native Apple SDK for ComRaid notifications, identity, and delivery ACKs."
   spec.homepage = "https://github.com/comraid-io/comraid-ios"
   spec.license = { type: "MIT", file: "LICENSE" }
