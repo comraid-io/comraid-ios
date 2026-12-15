@@ -45,7 +45,9 @@ import Testing
 
 // MARK: - Push registration failure
 
-@Test func failureWhileWaitingThrowsImmediately() async throws {
+// The wait is an hour, so if the failure were not delivered at once this test would run into its
+// time limit. A wall-clock bound would only measure how busy the machine is.
+@Test(.timeLimit(.minutes(1))) func failureWhileWaitingThrowsImmediately() async throws {
   let apns = StoredAPNsTokenProvider()
   let comraid = ComRaid.isolatedForTests()
   try await comraid.configureForTests(
@@ -54,8 +56,7 @@ import Testing
     tokenProvider: apns,
     subscriptionStore: InMemorySubscriptionStore()
   )
-  let started = Date()
-  let task = Task { try await comraid.register(tokenWaitTimeout: 30) }
+  let task = Task { try await comraid.register(tokenWaitTimeout: 3600) }
   try await Task.sleep(nanoseconds: 50_000_000)
   await comraid.didFailToRegisterForRemoteNotifications(NSError(domain: "t", code: 3000))
   do {
@@ -66,7 +67,6 @@ import Testing
     #expect(message.contains("Simulator"))
     #expect(message.contains("network"))
   }
-  #expect(Date().timeIntervalSince(started) < 5)
 }
 
 @Test func failureBeforeAnyoneWaitsFailsNextWaiterOnce() async throws {
