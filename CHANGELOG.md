@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- **A generic Live activity, for apps that do not want to define their own.** `ComRaidActivityAttributes` holds free-form JSON whose values keep their types, so you write only the layout and one layout can switch on the activity type. Start one with `ComRaid.shared.startActivity(id:type:attributes:content:staleDate:)` and change it with `updateActivity(id:content:staleDate:)`. The `content_state` your server sends in an update is the content state as it is.
+- **A ready layout:** `ComRaidGenericLiveActivity` in the `ComRaidWidgets` product reads `title`, `body`, `status`, `progress`, `icon`, `color` and `background`, so your server can restyle an activity without an app release.
+- **Typed accessors** on the JSON data: `string`, `int`, `double`, `bool`, `object` and `array`.
+- **`ComRaidActivityError`** says what to fix: `unsupported`, `disabled`, `invalidActivityId`, `invalidActivityType`, `tooLarge`, `notRunning` and `startFailed`.
+- **`liveActivitiesEnabled`** in `capabilities()`, and `areLiveActivitiesEnabled`.
+- Generic activities that outlived the app are tracked again when the SDK is configured, so there is no call to make at launch.
+
 ## 0.2.4
 
 - Version aligned with `@comraid/react-native` 0.2.4 and the Android SDK 0.2.4. No SDK code changes since 0.2.3.

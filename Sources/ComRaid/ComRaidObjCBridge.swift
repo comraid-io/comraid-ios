@@ -665,6 +665,7 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
         "notificationsEnabled": value.notificationsEnabled,
         "authorizationStatus": value.authorizationStatus.rawValue,
         "exactAlarmsAvailable": false,
+        "liveActivitiesEnabled": value.liveActivitiesEnabled,
       ], nil)
     }
   }
@@ -1080,6 +1081,80 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     Task {
       completion(await ComRaid.shared.endActivity(id: id), nil)
     }
+  }
+
+  /// Start a generic Live activity (React Native `startActivity`). `staleDateMillis` is 0 for none.
+  /// Resolves `{id, type}`; the error says what to fix (see `ComRaidActivityError`).
+  @objc public func startActivity(
+    id: String,
+    type: String,
+    attributes: NSDictionary,
+    content: NSDictionary,
+    staleDateMillis: Double,
+    completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
+  ) {
+    // Convert before the Task: NSDictionary is not Sendable.
+    let parsed: (ComRaidJSONObject, ComRaidJSONObject)
+    do {
+      parsed = (try ComRaidJSONObject(jsonObject: attributes), try ComRaidJSONObject(jsonObject: content))
+    } catch {
+      completion(nil, Self.activityNSError(error))
+      return
+    }
+    let staleDate = staleDateMillis > 0 ? Date(timeIntervalSince1970: staleDateMillis / 1000) : nil
+    Task {
+      do {
+        let started = try await ComRaid.shared.startActivity(
+          id: id, type: type, attributes: parsed.0, content: parsed.1, staleDate: staleDate)
+        completion(["id": started.id, "type": started.type] as NSDictionary, nil)
+      } catch {
+        completion(nil, Self.activityNSError(error))
+      }
+    }
+  }
+
+  /// Change a running generic Live activity from the app (React Native `updateActivity`).
+  @objc public func updateActivity(
+    id: String,
+    content: NSDictionary,
+    staleDateMillis: Double,
+    completion: @escaping @Sendable (NSError?) -> Void
+  ) {
+    let parsed: ComRaidJSONObject
+    do {
+      parsed = try ComRaidJSONObject(jsonObject: content)
+    } catch {
+      completion(Self.activityNSError(error))
+      return
+    }
+    let staleDate = staleDateMillis > 0 ? Date(timeIntervalSince1970: staleDateMillis / 1000) : nil
+    Task {
+      do {
+        try await ComRaid.shared.updateActivity(id: id, content: parsed, staleDate: staleDate)
+        completion(nil)
+      } catch {
+        completion(Self.activityNSError(error))
+      }
+    }
+  }
+
+  /// An activity error as an `NSError`. React Native rejects with the domain as the error code, so
+  /// each case has its own domain and JavaScript can tell them apart.
+  private static func activityNSError(_ error: Error) -> NSError {
+    guard let activityError = error as? ComRaidActivityError else { return error as NSError }
+    let code: String = switch activityError {
+    case .unsupported: "ACTIVITIES_UNSUPPORTED"
+    case .disabled: "ACTIVITIES_DISABLED"
+    case .invalidActivityId: "INVALID_ACTIVITY_ID"
+    case .invalidActivityType: "INVALID_ACTIVITY_TYPE"
+    case .tooLarge: "ACTIVITY_TOO_LARGE"
+    case .invalidData: "INVALID_ACTIVITY_DATA"
+    case .notRunning: "ACTIVITY_NOT_RUNNING"
+    case .startFailed: "ACTIVITY_START_FAILED"
+    }
+    return NSError(
+      domain: code, code: 0,
+      userInfo: [NSLocalizedDescriptionKey: activityError.errorDescription ?? "Live activity error"])
   }
 
   @objc public func flushAcks(completion: @escaping @Sendable (NSError?) -> Void) {
