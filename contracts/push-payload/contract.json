@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "reserved_prefix": "cr_",
   "reservation_rule": "Any data key with the cr_ prefix is reserved. Only ComRaid writes Reserved keys. The API rejects caller-supplied cr_ keys in Message create, Draft save, and Test send; pushsend assemble also drops caller Attribution keys before the Provider adapters write.",
   "fcm_covers": "android_only",
@@ -200,12 +200,12 @@
     {
       "name": "cr_message_recipient_id",
       "kind": "attribution_key",
-      "meaning": "Message recipient id when the Delivery has one.",
+      "meaning": "Retired. ComRaid no longer writes it: per-Contact recipient records were removed, and a Delivery reaches its Contact through its Endpoint. It stays reserved, so SDKs still strip it from data.",
       "encoding": "UUID",
       "presence": {
-        "fcm_data": "when Delivery with a message recipient",
-        "apns_alert": "when Delivery with a message recipient",
-        "apns_data_only": "when Delivery with a message recipient"
+        "fcm_data": "never",
+        "apns_alert": "never",
+        "apns_data_only": "never"
       }
     },
     {
