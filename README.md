@@ -473,6 +473,26 @@ let activity = try Activity.request(
 await ComRaid.shared.trackActivity(activity, id: "order_8392", type: "delivery")
 ```
 
+#### Generic activity: `startActivity` / `updateActivity`
+
+When you do not want to define your own `ActivityAttributes` (React Native and Expo apps, or one layout for several kinds of activity), start the SDK's generic activity, `ComRaidActivityAttributes`. Its fixed part and its changing part are free-form JSON, and you write only the layout.
+
+```swift
+try await ComRaid.shared.startActivity(
+  id: "order_8392", type: "delivery",
+  attributes: ["orderNumber": .string("8392")],
+  content: ["status": .string("preparing"), "progress": .number(10)]
+)
+```
+
+- **Layout:** add `ComRaidGenericLiveActivity()` from the `ComRaidWidgets` product to your Widget Extension for a ready layout, or draw `ActivityConfiguration(for: ComRaidActivityAttributes.self)` yourself. Read values with typed accessors: `context.state.data.string("status")`, `.int("eta_minutes")`, `.double`, `.bool`, `.object`, `.array`. A missing key, or one of another type, is `nil`.
+- **The ready layout reads these keys** from the content state first and then the attributes: `title`, `body`, `status`, `progress` (0 to 100), `icon` (an SF Symbol), `color` (`#RRGGBB`) and `background` (`#RRGGBB` or `#RRGGBBAA`). Your server can send `background` and `color` in `content_state` to restyle an activity without an app release.
+- **Server updates:** the `content_state` you send in `POST /activities/{activity_id}/updates` is the content state as it is, so its JSON keys are the keys your layout reads. The SDK tracks the activity and sends its update token like any other.
+- **No launch call:** generic activities that outlived the app are tracked again when the SDK is configured. `trackRunningActivities` is only for activities with your own attributes.
+- **`updateActivity(id:content:staleDate:)`** changes a running generic activity from the app, with no server call.
+- Starting an id that is already running returns it unchanged. Errors are `ComRaidActivityError`: `unsupported` (before iOS 16.2), `disabled` (Live Activities off for the app), `invalidActivityId`, `invalidActivityType`, `tooLarge` (Apple allows about 4 KB for attributes and content together), `notRunning` and `startFailed`.
+- `capabilities()` has `liveActivitiesEnabled`, and `await ComRaid.shared.areLiveActivitiesEnabled` reads it alone.
+
 #### `trackActivity(_:id:type:)`
 
 ```swift
