@@ -32,6 +32,8 @@ public actor ComRaid {
   private var deliveredNotificationCenter: (any DeliveredNotificationCenter)?
   /// Shows the ticking countdown of a timer as a Live Activity (injectable for tests).
   var countdownActivities: any CountdownActivityControlling = SystemCountdownActivities()
+  /// Starts and updates the generic Live activity (injectable for tests).
+  var genericActivities: any GenericActivityControlling = SystemGenericActivities()
   /// Injectable clock for schedule / timer remaining calculations (tests).
   private var clock: @Sendable () -> Date = { Date() }
   /// Flushes queued ACKs on app foreground (NSE / background helpers flush separately).
@@ -104,6 +106,8 @@ public actor ComRaid {
     ackQueue = queue
     replaceActivityTracker(api: api!, retryDelays: ActivityTracker.defaultRetryDelays)
     replaceStartTokenReporter(api: api!, observe: true)
+    // Generic activities outlive the process: pick them up again so the host needs no launch call.
+    Task { await attachRunningGenericActivities() }
     deviceProperties = nil
     externalUserId = credentials.externalUserId
     pendingRegisterAfterToken = false
@@ -143,7 +147,8 @@ public actor ComRaid {
     inAppDisplay: (any InAppDisplay)? = nil,
     activityRetryDelays: [TimeInterval] = [],
     deliveredNotificationCenter: (any DeliveredNotificationCenter)? = nil,
-    countdownActivities: (any CountdownActivityControlling)? = nil
+    countdownActivities: (any CountdownActivityControlling)? = nil,
+    genericActivities: (any GenericActivityControlling)? = nil
   ) throws {
     let trimmedAppId = configuration.appId.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedAppId.isEmpty else {
@@ -167,8 +172,10 @@ public actor ComRaid {
     self.localNotificationScheduler = localNotificationScheduler
     self.deliveredNotificationCenter = deliveredNotificationCenter
     if let countdownActivities { self.countdownActivities = countdownActivities }
+    if let genericActivities { self.genericActivities = genericActivities }
     replaceActivityTracker(api: api!, retryDelays: activityRetryDelays)
     replaceStartTokenReporter(api: api!, observe: false)
+    Task { await attachRunningGenericActivities() }
     if let scheduleClock { self.clock = scheduleClock }
     deviceProperties = nil
     externalUserId = subscriptionStore.externalUserId
@@ -863,7 +870,9 @@ public actor ComRaid {
     @unknown default: .unknown
     }
     let enabled = alertSetting == .enabled || authorizationStatus == .provisional
-    return ComRaidCapabilities(authorizationStatus: status, notificationsEnabled: enabled)
+    return ComRaidCapabilities(
+      authorizationStatus: status, notificationsEnabled: enabled,
+      liveActivitiesEnabled: genericActivities.areActivitiesEnabled)
   }
 
   public func schedule(_ request: ComRaidScheduleRequest) async throws {
@@ -1094,7 +1103,7 @@ public actor ComRaid {
     return store
   }
 
-  private func requireConfigured() throws -> ComRaidConfiguration {
+  func requireConfigured() throws -> ComRaidConfiguration {
     guard let configuration else { throw ComRaidError.notConfigured }
     return configuration
   }

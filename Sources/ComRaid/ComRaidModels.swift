@@ -104,10 +104,14 @@ public struct ComRaidScheduleRequest: Codable, Sendable, Equatable {
 public struct ComRaidCapabilities: Sendable, Equatable {
   public var authorizationStatus: ComRaidAuthorizationStatus
   public var notificationsEnabled: Bool
+  public var liveActivitiesEnabled: Bool
 
-  public init(authorizationStatus: ComRaidAuthorizationStatus, notificationsEnabled: Bool) {
+  public init(
+    authorizationStatus: ComRaidAuthorizationStatus, notificationsEnabled: Bool, liveActivitiesEnabled: Bool = false
+  ) {
     self.authorizationStatus = authorizationStatus
     self.notificationsEnabled = notificationsEnabled
+    self.liveActivitiesEnabled = liveActivitiesEnabled
   }
 }
 
