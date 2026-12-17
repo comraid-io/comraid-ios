@@ -26,7 +26,8 @@ Do not restate the key list here — edit `contract.json`.
 
 Goldens record tip SDK receive events, not an aspirational event model:
 
-- `dataOnly` and `messageRecipientId` are omitted: tip Android/iOS/RN receive events do not expose them (Reserved keys are stripped from `data` only). Wire still carries `cr_data_only` / `cr_message_recipient_id` in `pushPayload` and in `contract.json`.
+- `dataOnly` is omitted: tip Android/iOS/RN receive events do not expose it (Reserved keys are stripped from `data` only). Wire still carries `cr_data_only` in `pushPayload` and in `contract.json`.
+- `cr_message_recipient_id` is retired (contract version 5): the server no longer writes it, so no golden carries it. It stays in `contract.json` with presence `never` so SDK reserved-key lists still match and keep stripping it.
 - `priority` is always `"high"` or `"normal"` (default `"high"`), including APNs goldens where no `cr_priority` is written — matching tip parsers.
 - `androidChannelId` is `null` on APNs goldens (FCM-only hint).
 - `countdownEndsAt` and `pinnedUntil` are epoch milliseconds as numbers, or `null` when the hint is absent. With a countdown, `pinnedUntil` equals `countdownEndsAt`.
