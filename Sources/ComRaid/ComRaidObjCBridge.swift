@@ -717,6 +717,8 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
       userInfo: userInfo,
       pinned: false,
       pinnedDurationMillis: 0,
+      actions: nil,
+      sound: nil,
       completion: completion
     )
   }
@@ -734,7 +736,39 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     pinnedDurationMillis: Double,
     completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
   ) {
+    schedule(
+      id: id,
+      title: title,
+      body: body,
+      triggerAtMillis: triggerAtMillis,
+      requestedPrecision: requestedPrecision,
+      fallbackPolicy: fallbackPolicy,
+      userInfo: userInfo,
+      pinned: pinned,
+      pinnedDurationMillis: pinnedDurationMillis,
+      actions: nil,
+      sound: nil,
+      completion: completion
+    )
+  }
+
+  /// Schedule with action buttons and an optional sound name. Blank/`nil` sound uses the SDK default.
+  @objc public func schedule(
+    id: String,
+    title: String,
+    body: String,
+    triggerAtMillis: Double,
+    requestedPrecision: String,
+    fallbackPolicy: String,
+    userInfo: NSDictionary,
+    pinned: Bool,
+    pinnedDurationMillis: Double,
+    actions: NSArray?,
+    sound: String?,
+    completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
+  ) {
     let safeUserInfo = stringDictionary(userInfo)
+    let parsedActions = Self.notificationActions(actions)
     Task {
       do {
         let fallbackReason = try precisionFallback(
@@ -745,7 +779,9 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
           id: id,
           title: title,
           body: body,
+          sound: sound,
           userInfo: safeUserInfo,
+          actions: parsedActions,
           pinned: pinned,
           pinnedDuration: Self.pinnedDuration(millis: pinnedDurationMillis)
         )
@@ -761,6 +797,37 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
         completion(result, nil)
       } catch {
         completion(nil, error as NSError)
+      }
+    }
+  }
+
+  /// Show a Local notification immediately. Action dictionaries use `id`, `text`, and optional `icon`.
+  @objc public func presentLocalNotification(
+    id: String,
+    title: String,
+    body: String,
+    userInfo: NSDictionary,
+    actions: NSArray?,
+    sound: String?,
+    completion: @escaping @Sendable (NSError?) -> Void
+  ) {
+    let safeUserInfo = stringDictionary(userInfo)
+    let parsedActions = Self.notificationActions(actions)
+    Task {
+      do {
+        try await ComRaid.shared.presentLocalNotification(
+          ComRaidNotification(
+            id: id,
+            title: title,
+            body: body,
+            sound: sound,
+            userInfo: safeUserInfo,
+            actions: parsedActions
+          )
+        )
+        completion(nil)
+      } catch {
+        completion(error as NSError)
       }
     }
   }
@@ -1211,6 +1278,21 @@ extension ComRaidObjCBridge {
 
   private static func pinnedDuration(millis: Double) -> TimeInterval {
     millis == 0 ? ComRaidNotification.defaultPinnedDuration : millis / 1_000
+  }
+
+  private static func notificationActions(_ value: NSArray?) -> [ComRaidNotificationAction] {
+    guard let value else { return [] }
+    return value.compactMap { item in
+      guard let obj = item as? NSDictionary else { return nil }
+      let id = (obj["id"] as? String) ?? ""
+      let text = (obj["text"] as? String) ?? ""
+      let icon = (obj["icon"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      return ComRaidNotificationAction(
+        id: id,
+        text: text,
+        icon: (icon?.isEmpty == false) ? icon : nil
+      )
+    }
   }
 
   private static func authorizationOptions(_ names: [String]) -> UNAuthorizationOptions {
