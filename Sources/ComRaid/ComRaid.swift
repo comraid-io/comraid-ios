@@ -36,6 +36,11 @@ public actor ComRaid {
   var genericActivities: any GenericActivityControlling = SystemGenericActivities()
   /// Injectable clock for schedule / timer remaining calculations (tests).
   private var clock: @Sendable () -> Date = { Date() }
+  /// OS notification permission. Production reads `UNUserNotificationCenter`; tests inject a fake.
+  /// Nil in tests that do not inject one, so register / session never touch the real center.
+  private var permissionSource: (any NotificationPermissionSource)?
+  /// Last permission snapshot successfully sent to ComRaid. Foreground syncs when this differs.
+  private var lastSyncedPermission: NotificationPermissionSnapshot?
   /// Flushes queued ACKs on app foreground (NSE / background helpers flush separately).
   private var foregroundFlushObserver: NSObjectProtocol?
   /// Set when `register` times out waiting for APNs; cleared on success or late auto-register.
@@ -113,6 +118,8 @@ public actor ComRaid {
     pendingRegisterAfterToken = false
     deviceInfoProvider = { SystemDeviceInfo.collect() }
     sessionTracker = SessionTracker()
+    permissionSource = SystemNotificationPermissionSource(center: notificationCenter)
+    lastSyncedPermission = store?.lastSyncedPermission()
     needsInAppForegroundFetch = true
     #if canImport(UIKit)
     inApp = makeInAppManager(
@@ -148,7 +155,8 @@ public actor ComRaid {
     activityRetryDelays: [TimeInterval] = [],
     deliveredNotificationCenter: (any DeliveredNotificationCenter)? = nil,
     countdownActivities: (any CountdownActivityControlling)? = nil,
-    genericActivities: (any GenericActivityControlling)? = nil
+    genericActivities: (any GenericActivityControlling)? = nil,
+    permissionSource: (any NotificationPermissionSource)? = nil
   ) throws {
     let trimmedAppId = configuration.appId.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedAppId.isEmpty else {
@@ -173,6 +181,8 @@ public actor ComRaid {
     self.deliveredNotificationCenter = deliveredNotificationCenter
     if let countdownActivities { self.countdownActivities = countdownActivities }
     if let genericActivities { self.genericActivities = genericActivities }
+    self.permissionSource = permissionSource
+    lastSyncedPermission = store?.lastSyncedPermission()
     replaceActivityTracker(api: api!, retryDelays: activityRetryDelays)
     replaceStartTokenReporter(api: api!, observe: false)
     Task { await attachRunningGenericActivities() }
@@ -219,6 +229,8 @@ public actor ComRaid {
     pendingRegisterAfterToken = false
     deviceInfoProvider = { SystemDeviceInfo.collect() }
     sessionTracker = SessionTracker()
+    permissionSource = nil
+    lastSyncedPermission = nil
     lifecycleObserversInstalled = false
     inApp = nil
     inAppFetchTask = nil
@@ -448,13 +460,18 @@ public actor ComRaid {
     _ = try requireConfigured()
     // Completion-handler API keeps UNUserNotificationCenter on this actor; the async
     // overload is nonisolated and trips Swift 6 "sending" checks.
-    let granted = try await withCheckedThrowingContinuation {
-      (continuation: CheckedContinuation<Bool, Error>) in
-      notificationCenter.requestAuthorization(options: options) { granted, error in
-        if let error {
-          continuation.resume(throwing: error)
-        } else {
-          continuation.resume(returning: granted)
+    let granted: Bool
+    if let permissionSource {
+      granted = try await permissionSource.requestAuthorization(options: options)
+    } else {
+      granted = try await withCheckedThrowingContinuation {
+        (continuation: CheckedContinuation<Bool, Error>) in
+        notificationCenter.requestAuthorization(options: options) { granted, error in
+          if let error {
+            continuation.resume(throwing: error)
+          } else {
+            continuation.resume(returning: granted)
+          }
         }
       }
     }
@@ -465,6 +482,7 @@ public actor ComRaid {
       }
       #endif
     }
+    await reportPermission(force: true)
     return granted
   }
 
@@ -497,13 +515,16 @@ public actor ComRaid {
       token = try await tokens.currentToken()
     }
     pendingRegisterAfterToken = false
+    let permission = await currentPermission()
     let result = try await api.register(
       token: token,
       properties: resolvedProperties(),
-      subscriptionCredential: store.credential
+      subscriptionCredential: store.credential,
+      permission: permission
     )
     store.save(subscriptionId: result.subscriptionId, credential: result.credential)
     self.store?.setTokenDirty(false)
+    rememberPermissionSynced(permission)
     sessionTracker.markSessionRecorded()
     // A fresh install has no Subscription at launch, so its foreground fetch could not run: do it now.
     needsInAppForegroundFetch = false
@@ -518,24 +539,29 @@ public actor ComRaid {
     let tokens = try requireTokenProvider()
     let store = try requireSubscriptionStore()
     let token = try await tokens.currentToken()
+    let permission = await currentPermission()
     if let subscriptionId = store.subscriptionId, let credential = store.credential {
       try await api.replaceToken(
         subscriptionId: subscriptionId,
         credential: credential,
         token: token,
-        properties: resolvedProperties()
+        properties: resolvedProperties(),
+        permission: permission
       )
       self.store?.setTokenDirty(false)
+      rememberPermissionSynced(permission)
     } else {
       let result = try await api.register(
         token: token,
         properties: resolvedProperties(),
-        subscriptionCredential: nil
+        subscriptionCredential: nil,
+        permission: permission
       )
       self.store?.setTokenDirty(false)
       store.save(subscriptionId: result.subscriptionId, credential: result.credential)
       needsInAppForegroundFetch = false
       startInAppFetch()
+      rememberPermissionSynced(permission)
       sessionTracker.markSessionRecorded()
     }
   }
@@ -855,23 +881,23 @@ public actor ComRaid {
   public func capabilities() async -> ComRaidCapabilities {
     // Extract Sendable fields in the notification-center callback so UNNotificationSettings
     // (non-Sendable) never crosses isolation under Swift 6.
-    let (authorizationStatus, alertSetting) = await withCheckedContinuation {
-      (continuation: CheckedContinuation<(UNAuthorizationStatus, UNNotificationSetting), Never>) in
-      notificationCenter.getNotificationSettings { settings in
-        continuation.resume(returning: (settings.authorizationStatus, settings.alertSetting))
+    let snapshot: NotificationPermissionSnapshot
+    if let permissionSource {
+      snapshot = await permissionSource.snapshot()
+    } else {
+      let (authorizationStatus, alertSetting) = await withCheckedContinuation {
+        (continuation: CheckedContinuation<(UNAuthorizationStatus, UNNotificationSetting), Never>) in
+        notificationCenter.getNotificationSettings { settings in
+          continuation.resume(returning: (settings.authorizationStatus, settings.alertSetting))
+        }
       }
+      snapshot = NotificationPermissionMapping.snapshot(
+        authorizationStatus: authorizationStatus,
+        alertSetting: alertSetting
+      )
     }
-    let status: ComRaidAuthorizationStatus = switch authorizationStatus {
-    case .notDetermined: .notDetermined
-    case .denied: .denied
-    case .authorized: .authorized
-    case .provisional: .provisional
-    case .ephemeral: .ephemeral
-    @unknown default: .unknown
-    }
-    let enabled = alertSetting == .enabled || authorizationStatus == .provisional
     return ComRaidCapabilities(
-      authorizationStatus: status, notificationsEnabled: enabled,
+      authorizationStatus: snapshot.authorizationStatus, notificationsEnabled: snapshot.notificationsEnabled,
       liveActivitiesEnabled: genericActivities.areActivitiesEnabled)
   }
 
@@ -1217,7 +1243,11 @@ public actor ComRaid {
     } else {
       await inApp?.onHostReady() // active again: a message that was waiting for a window can show now
     }
-    guard sessionTracker.shouldRecordSession() else { return }
+    let shouldSession = sessionTracker.shouldRecordSession()
+    let permission = await currentPermission()
+    let permissionChanged = permission.map { $0 != lastSyncedPermission } ?? false
+    // Session recording stays debounced. Permission sync still runs when the OS state changed.
+    guard shouldSession || permissionChanged else { return }
     guard let api,
           let store = subscriptionStore,
           let subscriptionId = store.subscriptionId, !subscriptionId.isEmpty,
@@ -1225,15 +1255,65 @@ public actor ComRaid {
       return
     }
     do {
-      try await api.session(
-        subscriptionId: subscriptionId,
-        credential: credential,
-        properties: resolvedProperties()
-      )
-      sessionTracker.markSessionRecorded()
+      if shouldSession {
+        try await api.session(
+          subscriptionId: subscriptionId,
+          credential: credential,
+          properties: resolvedProperties(),
+          permission: permission
+        )
+        sessionTracker.markSessionRecorded()
+        rememberPermissionSynced(permission)
+      } else if permissionChanged {
+        try await refreshPermissionWithoutSession(permission: permission)
+      }
     } catch {
       // Best-effort; next eligible foreground retries.
     }
+  }
+
+  private func currentPermission() async -> NotificationPermissionSnapshot? {
+    guard let permissionSource else { return nil }
+    return await permissionSource.snapshot()
+  }
+
+  /// Sends the current OS permission when a Subscription exists. `force` reports even if unchanged
+  /// (permission prompt completion). Failures leave `lastSyncedPermission` so the next foreground retries.
+  private func reportPermission(force: Bool) async {
+    guard let permission = await currentPermission() else { return }
+    if !force, permission == lastSyncedPermission { return }
+    do {
+      try await refreshPermissionWithoutSession(permission: permission)
+    } catch {
+      // Best-effort; next foreground retries if the snapshot still differs.
+    }
+  }
+
+  /// Persist permission on an existing Subscription without counting a session.
+  /// Register refresh with the stored credential does not increment `session_count`.
+  private func refreshPermissionWithoutSession(permission: NotificationPermissionSnapshot?) async throws {
+    guard let api,
+          let credentials = subscriptionStore,
+          let credential = credentials.credential, !credential.isEmpty,
+          credentials.subscriptionId?.isEmpty == false else {
+      return
+    }
+    let tokens = try requireTokenProvider()
+    let token = try await tokens.currentToken()
+    let result = try await api.register(
+      token: token,
+      properties: resolvedProperties(),
+      subscriptionCredential: credential,
+      permission: permission
+    )
+    credentials.save(subscriptionId: result.subscriptionId, credential: result.credential)
+    rememberPermissionSynced(permission)
+  }
+
+  private func rememberPermissionSynced(_ permission: NotificationPermissionSnapshot?) {
+    guard let permission else { return }
+    lastSyncedPermission = permission
+    store?.rememberSyncedPermission(permission)
   }
 }
 

@@ -8,7 +8,8 @@ struct MobileApiClient: Sendable {
   func register(
     token: String,
     properties: DeviceProperties?,
-    subscriptionCredential: String? = nil
+    subscriptionCredential: String? = nil,
+    permission: NotificationPermissionSnapshot? = nil
   ) async throws -> (subscriptionId: String, credential: String?) {
     var payload: [String: Any] = [
       "platform": "ios",
@@ -20,6 +21,7 @@ struct MobileApiClient: Sendable {
       payload["subscription_credential"] = subscriptionCredential
     }
     putDeviceFields(&payload, properties)
+    putPermissionFields(&payload, permission)
     let response = try await post(path: "/mobile/subscriptions", payload: payload)
     try requireSuccess(response, expected: [200, 201])
     let json = try jsonObject(response.body)
@@ -32,7 +34,8 @@ struct MobileApiClient: Sendable {
     subscriptionId: String,
     credential: String,
     token: String,
-    properties: DeviceProperties?
+    properties: DeviceProperties?,
+    permission: NotificationPermissionSnapshot? = nil
   ) async throws {
     var payload: [String: Any] = [
       "token": token,
@@ -42,6 +45,7 @@ struct MobileApiClient: Sendable {
       "subscription_credential": credential,
     ]
     putDeviceFields(&payload, properties)
+    putPermissionFields(&payload, permission)
     let response = try await post(path: "/mobile/subscriptions/\(subscriptionId)/token", payload: payload)
     try requireSuccess(response, expected: [200])
   }
@@ -176,12 +180,20 @@ struct MobileApiClient: Sendable {
   func session(
     subscriptionId: String,
     credential: String,
-    properties: DeviceProperties?
+    properties: DeviceProperties?,
+    permission: NotificationPermissionSnapshot? = nil
   ) async throws {
     var payload: [String: Any] = ["subscription_credential": credential]
     putDeviceFields(&payload, properties)
+    putPermissionFields(&payload, permission)
     let response = try await post(path: "/mobile/subscriptions/\(subscriptionId)/session", payload: payload)
     try requireSuccess(response, expected: [200])
+  }
+
+  private func putPermissionFields(_ payload: inout [String: Any], _ permission: NotificationPermissionSnapshot?) {
+    guard let permission else { return }
+    payload["authorization_status"] = permission.authorizationStatus.rawValue
+    payload["notifications_enabled"] = permission.notificationsEnabled
   }
 
   private func putDeviceFields(_ payload: inout [String: Any], _ properties: DeviceProperties?) {
