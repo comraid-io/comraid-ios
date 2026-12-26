@@ -324,7 +324,7 @@ Options for `userNotificationCenter(_:willPresent:…)`. Data-only never present
 func handleNotificationResponse(_ response: UNNotificationResponse) async
 ```
 
-Enqueues an opened ACK (optional action button id from the response) and notifies opened listeners (including taps on SDK-presented notifications).
+Enqueues an opened ACK when the payload has delivery attribution (optional action button id from the response) and notifies opened listeners, including taps on SDK-presented remote promotions and on immediate or scheduled Local notifications. Local notification taps carry `title`, `body`, `data`, and `actionId` and do not ACK.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -538,6 +538,14 @@ The activities the SDK is tracking in this process, as `ComRaidTrackedActivity(i
 ### Local schedules
 
 ```swift
+try await ComRaid.shared.presentLocalNotification(
+  ComRaidNotification(
+    id: "quiz-1",
+    title: "Play now",
+    body: "Your quiz is ready.",
+    actions: [.init(id: "START_QUIZ", text: "Start Quiz")]
+  )
+)
 try await ComRaid.shared.schedule(
   ComRaidScheduleRequest(
     notification: ComRaidNotification(
@@ -552,15 +560,29 @@ let pending = try ComRaid.shared.pendingSchedules()
 try ComRaid.shared.cancel(id: "promo-1")
 ```
 
+#### `presentLocalNotification(_:)`
+
+```swift
+func presentLocalNotification(_ notification: ComRaidNotification) async throws
+```
+
+Shows a Local notification immediately. Reusing an `id` replaces the existing notification for that `id`. Body and action taps flow through `handleNotificationResponse` / `handleNotificationOpen` with `title`, `body`, `data`, and `actionId`. Local notifications never send a remote opened ACK.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `notification` | `ComRaidNotification` | Local notification content |
+
+**Returns:** `Void`
+
 #### `schedule(_:)`
 
 ```swift
 func schedule(_ request: ComRaidScheduleRequest) async throws
 ```
 
-Schedules a local notification at `triggerDate` and persists it. Trigger must be in the future; notification `id` must be non-empty.
+Schedules a Local notification at `triggerDate` and persists it. Trigger must be in the future. `id`, `title`, and `body` must be non-blank.
 
-`ComRaidNotification` takes `pinned` (default `false`) and `pinnedDuration` in seconds (default 8 hours). When `pinned` is true the duration must be above 0 and at most 24 hours, else `invalidDuration` is thrown. iOS ignores pinning and shows an ordinary notification.
+`ComRaidNotification` takes up to 3 `actions` (`id`, `text`, optional `icon`), optional `sound` (defaults to the SDK default sound), `pinned` (default `false`), and `pinnedDuration` in seconds (default 8 hours). When `pinned` is true the duration must be above 0 and at most 24 hours, else `invalidDuration` is thrown. iOS ignores pinning and shows an ordinary notification. Invalid `actions` (more than 3, blank `id`/`text`, or duplicate `id`s) fail fast.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -859,7 +881,8 @@ Opt this Contact back in.
 | `RemoteMessageEvent` / `RemoteMessageAction` | RNFirebase-shaped receive/open payload (`imageUrl`, `subtitle`, `sound`, `badge`, `threadId`, `androidChannelId`, `priority`, `countdownEndsAt`, `pinnedUntil`) |
 | `ComRaidListenerToken` | Opaque token for removing receive listeners |
 | `RemoteDisplayPolicy` | Foreground presentation options for data_only / alert |
-| `ComRaidNotification` | Local notification content |
+| `ComRaidNotification` | Local notification content (`actions`, `sound`) |
+| `ComRaidNotificationAction` | Local notification action button (`id`, `text`, optional `icon`) |
 | `ComRaidScheduleRequest` | Local schedule (`notification` + `triggerDate`) |
 | `ComRaidCapabilities` / `ComRaidAuthorizationStatus` | Permission snapshot from `capabilities()` |
 | `ComRaidTimer` | Timer state (`running` / `paused` / `cancelled` / `completed`) |
@@ -888,9 +911,9 @@ Public `ComRaidError` cases:
 
 ## Objective-C bridge
 
-`ComRaidObjCBridge` (`@objc(ComraidBridge)`) exposes the mobile host surface for React Native / ObjC: configure (including `displayForegroundNotifications`), APNs token, `onPushTokenRefresh`, permission (default or explicit option strings), register, login/logout, opt-in/out, capabilities, schedule/cancel/pendingSchedules, `startTimer` / `pauseTimer` / `resumeTimer` / `cancelTimer` / `timers`, `removeNotification`, `setDeviceProperties`, Attributes, ACK helpers, `listActivities` / `endActivity` (Live activities), `getToken`, `getInitialNotification`, `presentNotification`, `enrichNotificationRequest` (Notification Service Extension), receive event emitter, and remote handle/presentation helpers.
+`ComRaidObjCBridge` (`@objc(ComraidBridge)`) exposes the mobile host surface for React Native / ObjC: configure (including `displayForegroundNotifications`), APNs token, `onPushTokenRefresh`, permission (default or explicit option strings), register, login/logout, opt-in/out, capabilities, `presentLocalNotification`, schedule/cancel/pendingSchedules, `startTimer` / `pauseTimer` / `resumeTimer` / `cancelTimer` / `timers`, `removeNotification`, `setDeviceProperties`, Attributes, ACK helpers, `listActivities` / `endActivity` (Live activities), `getToken`, `getInitialNotification`, `presentNotification`, `enrichNotificationRequest` (Notification Service Extension), receive event emitter, and remote handle/presentation helpers.
 
-`schedule` and `startTimer` have overloads taking `pinned` and `pinnedDurationMillis` (0 means the 8 hour default), `startTimer` also `showCountdown`. Event dictionaries carry `countdownEndsAt` and `pinnedUntil` as epoch milliseconds, absent when not set.
+`schedule` and `startTimer` have overloads taking `pinned` and `pinnedDurationMillis` (0 means the 8 hour default), `startTimer` also `showCountdown`. `presentLocalNotification` and a `schedule` overload take `actions` (`[{id, text, icon?}]`) and optional `sound`. Event dictionaries carry `countdownEndsAt` and `pinnedUntil` as epoch milliseconds, absent when not set.
 
 Direct `RemoteNotificationDisplay` builders stay Swift-only. Prefer the Swift `ComRaid` actor when possible.
 

@@ -875,11 +875,38 @@ public actor ComRaid {
       liveActivitiesEnabled: genericActivities.areActivitiesEnabled)
   }
 
+  /// Show a Local notification immediately.
+  public func presentLocalNotification(_ notification: ComRaidNotification) async throws {
+    let currentStore = try configuredStore()
+    let scheduler = requireLocalNotificationScheduler()
+    try validateLocalNotification(notification)
+    let prepared = preparedLocalNotification(notification)
+    if !prepared.actions.isEmpty {
+      await scheduler.registerActionCategories(prepared.actions)
+    }
+    try await scheduler.present(prepared)
+    var state = currentStore.read()
+    if state.schedules.contains(where: { $0.notification.id == prepared.id }) {
+      state.schedules.removeAll { $0.notification.id == prepared.id }
+      do {
+        try currentStore.write(state)
+      } catch {
+        throw ComRaidError.persistenceFailed
+      }
+    }
+  }
+
   public func schedule(_ request: ComRaidScheduleRequest) async throws {
     let currentStore = try configuredStore()
     let scheduler = requireLocalNotificationScheduler()
     try validate(request)
-    try await scheduler.schedule(request)
+    try validateLocalNotification(request.notification)
+    var prepared = request
+    prepared.notification = preparedLocalNotification(request.notification)
+    if !prepared.notification.actions.isEmpty {
+      await scheduler.registerActionCategories(prepared.notification.actions)
+    }
+    try await scheduler.schedule(prepared)
 
     var state = currentStore.read()
     state.schedules.removeAll { $0.notification.id == request.notification.id }
@@ -1080,6 +1107,49 @@ public actor ComRaid {
     state.timers.removeAll { $0.id == timer.id }
     state.timers.append(timer)
     try currentStore.write(state)
+  }
+
+  /// Apply the SDK default sound and the remote-push hashed action category.
+  private func preparedLocalNotification(_ notification: ComRaidNotification) -> ComRaidNotification {
+    var prepared = notification
+    let sound = prepared.sound?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if sound.isEmpty { prepared.sound = "default" }
+    prepared.userInfo = LocalNotificationPayload.userInfo(prepared)
+    if !prepared.actions.isEmpty {
+      prepared.categoryIdentifier = RemoteNotificationDisplay.categoryIdentifier(
+        from: prepared.userInfo
+      ) ?? prepared.categoryIdentifier
+    }
+    return prepared
+  }
+
+  private func validateLocalNotification(_ notification: ComRaidNotification) throws {
+    guard !notification.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw ComRaidError.invalidIdentifier
+    }
+    guard !notification.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw ComRaidError.invalidConfiguration("Local notification title is required")
+    }
+    guard !notification.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw ComRaidError.invalidConfiguration("Local notification body is required")
+    }
+    guard notification.actions.count <= 3 else {
+      throw ComRaidError.invalidConfiguration("Local notification actions must contain at most 3 items")
+    }
+    var seen = Set<String>()
+    for action in notification.actions {
+      let id = action.id.trimmingCharacters(in: .whitespacesAndNewlines)
+      let text = action.text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !id.isEmpty else {
+        throw ComRaidError.invalidConfiguration("Local notification action id is required")
+      }
+      guard !text.isEmpty else {
+        throw ComRaidError.invalidConfiguration("Local notification action text is required")
+      }
+      guard seen.insert(id).inserted else {
+        throw ComRaidError.invalidConfiguration("Local notification action ids must be unique")
+      }
+    }
   }
 
   private func validate(_ request: ComRaidScheduleRequest) throws {

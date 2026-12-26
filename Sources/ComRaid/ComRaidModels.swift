@@ -37,6 +37,19 @@ public struct ComRaidConfiguration: Sendable, Equatable {
   }
 }
 
+/// Action button on a Local notification. `icon` is stored for Android parity; iOS ignores it.
+public struct ComRaidNotificationAction: Codable, Sendable, Equatable {
+  public var id: String
+  public var text: String
+  public var icon: String?
+
+  public init(id: String, text: String, icon: String? = nil) {
+    self.id = id
+    self.text = text
+    self.icon = icon
+  }
+}
+
 public struct ComRaidNotification: Codable, Sendable, Equatable {
   public var id: String
   public var title: String
@@ -45,6 +58,8 @@ public struct ComRaidNotification: Codable, Sendable, Equatable {
   public var sound: String?
   public var categoryIdentifier: String?
   public var userInfo: [String: String]
+  /// Action buttons shown with the Local notification (at most 3).
+  public var actions: [ComRaidNotificationAction]
   /// Asks for a Pinned Notification. Accepted for parity with Android; iOS ignores it.
   public var pinned: Bool
   /// How long a pinned notification stays pinned, in seconds. Default 8 hours, at most 24 hours.
@@ -61,6 +76,7 @@ public struct ComRaidNotification: Codable, Sendable, Equatable {
     sound: String? = "default",
     categoryIdentifier: String? = nil,
     userInfo: [String: String] = [:],
+    actions: [ComRaidNotificationAction] = [],
     pinned: Bool = false,
     pinnedDuration: TimeInterval = ComRaidNotification.defaultPinnedDuration
   ) {
@@ -71,11 +87,12 @@ public struct ComRaidNotification: Codable, Sendable, Equatable {
     self.sound = sound
     self.categoryIdentifier = categoryIdentifier
     self.userInfo = userInfo
+    self.actions = actions
     self.pinned = pinned
     self.pinnedDuration = pinnedDuration
   }
 
-  /// Schedules and timers persisted by earlier SDK versions have no pinned fields.
+  /// Schedules and timers persisted by earlier SDK versions have no pinned fields or actions.
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     id = try values.decode(String.self, forKey: .id)
@@ -85,6 +102,7 @@ public struct ComRaidNotification: Codable, Sendable, Equatable {
     sound = try values.decodeIfPresent(String.self, forKey: .sound)
     categoryIdentifier = try values.decodeIfPresent(String.self, forKey: .categoryIdentifier)
     userInfo = try values.decode([String: String].self, forKey: .userInfo)
+    actions = try values.decodeIfPresent([ComRaidNotificationAction].self, forKey: .actions) ?? []
     pinned = try values.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
     pinnedDuration = try values.decodeIfPresent(TimeInterval.self, forKey: .pinnedDuration)
       ?? Self.defaultPinnedDuration

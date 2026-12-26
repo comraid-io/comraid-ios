@@ -717,6 +717,8 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
       userInfo: userInfo,
       pinned: false,
       pinnedDurationMillis: 0,
+      actions: nil,
+      sound: nil,
       completion: completion
     )
   }
@@ -734,7 +736,45 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     pinnedDurationMillis: Double,
     completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
   ) {
+    schedule(
+      id: id,
+      title: title,
+      body: body,
+      triggerAtMillis: triggerAtMillis,
+      requestedPrecision: requestedPrecision,
+      fallbackPolicy: fallbackPolicy,
+      userInfo: userInfo,
+      pinned: pinned,
+      pinnedDurationMillis: pinnedDurationMillis,
+      actions: nil,
+      sound: nil,
+      completion: completion
+    )
+  }
+
+  /// Schedule with action buttons and an optional sound name. Blank/`nil` sound uses the SDK default.
+  @objc public func schedule(
+    id: String,
+    title: String,
+    body: String,
+    triggerAtMillis: Double,
+    requestedPrecision: String,
+    fallbackPolicy: String,
+    userInfo: NSDictionary,
+    pinned: Bool,
+    pinnedDurationMillis: Double,
+    actions: NSArray?,
+    sound: String?,
+    completion: @escaping @Sendable (NSDictionary?, NSError?) -> Void
+  ) {
     let safeUserInfo = stringDictionary(userInfo)
+    let parsedActions: [ComRaidNotificationAction]
+    do {
+      parsedActions = try Self.notificationActions(actions)
+    } catch {
+      completion(nil, Self.localNotificationNSError(error))
+      return
+    }
     Task {
       do {
         let fallbackReason = try precisionFallback(
@@ -745,7 +785,9 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
           id: id,
           title: title,
           body: body,
+          sound: sound,
           userInfo: safeUserInfo,
+          actions: parsedActions,
           pinned: pinned,
           pinnedDuration: Self.pinnedDuration(millis: pinnedDurationMillis)
         )
@@ -760,7 +802,44 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
         ])
         completion(result, nil)
       } catch {
-        completion(nil, error as NSError)
+        completion(nil, Self.localNotificationNSError(error))
+      }
+    }
+  }
+
+  /// Show a Local notification immediately. Action dictionaries use `id`, `text`, and optional `icon`.
+  @objc public func presentLocalNotification(
+    id: String,
+    title: String,
+    body: String,
+    userInfo: NSDictionary,
+    actions: NSArray?,
+    sound: String?,
+    completion: @escaping @Sendable (NSError?) -> Void
+  ) {
+    let safeUserInfo = stringDictionary(userInfo)
+    let parsedActions: [ComRaidNotificationAction]
+    do {
+      parsedActions = try Self.notificationActions(actions)
+    } catch {
+      completion(Self.localNotificationNSError(error))
+      return
+    }
+    Task {
+      do {
+        try await ComRaid.shared.presentLocalNotification(
+          ComRaidNotification(
+            id: id,
+            title: title,
+            body: body,
+            sound: sound,
+            userInfo: safeUserInfo,
+            actions: parsedActions
+          )
+        )
+        completion(nil)
+      } catch {
+        completion(Self.localNotificationNSError(error))
       }
     }
   }
@@ -1211,6 +1290,32 @@ extension ComRaidObjCBridge {
 
   private static func pinnedDuration(millis: Double) -> TimeInterval {
     millis == 0 ? ComRaidNotification.defaultPinnedDuration : millis / 1_000
+  }
+
+  private static func notificationActions(_ value: NSArray?) throws -> [ComRaidNotificationAction] {
+    guard let value else { return [] }
+    return try value.map { item in
+      guard let obj = item as? NSDictionary else {
+        throw ComRaidError.invalidConfiguration("Local notification actions must be objects with id and text")
+      }
+      let id = (obj["id"] as? String) ?? ""
+      let text = (obj["text"] as? String) ?? ""
+      let icon = (obj["icon"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      return ComRaidNotificationAction(
+        id: id,
+        text: text,
+        icon: (icon?.isEmpty == false) ? icon : nil
+      )
+    }
+  }
+
+  /// Keep validation messages on Local notification bridge errors. `ComRaidError` is not
+  /// `LocalizedError`, so `error as NSError` would otherwise drop the Swift message.
+  private static func localNotificationNSError(_ error: Error) -> NSError {
+    if let comraid = error as? ComRaidError {
+      return comraid.asNSError()
+    }
+    return error as NSError
   }
 
   private static func authorizationOptions(_ names: [String]) -> UNAuthorizationOptions {
