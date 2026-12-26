@@ -76,4 +76,88 @@ extension SharedSDKTests {
     #expect(scheduler.scheduled.first?.notification.actions.map(\.id) == ["START_QUIZ"])
     #expect(scheduler.scheduled.first?.notification.sound == "chime.caf")
   }
+
+  @Test func theBridgeRejectsANonDictionaryLocalNotificationAction() async throws {
+    let scheduler = RecordingLocalNotificationScheduler()
+    await ComRaid.shared.resetForTests()
+    try await ComRaid.shared.configureForTests(
+      .init(appId: "cr_app_test", apnsEnvironment: .sandbox, storageSuiteName: "comraid.bridge.\(UUID().uuidString)"),
+      transport: BridgeLocalTransport(),
+      tokenProvider: BridgeLocalToken(),
+      subscriptionStore: InMemorySubscriptionStore(),
+      localNotificationScheduler: scheduler
+    )
+
+    let error: NSError? = await withCheckedContinuation { continuation in
+      ComRaidObjCBridge.shared.presentLocalNotification(
+        id: "quiz",
+        title: "Play now",
+        body: "Your quiz is ready",
+        userInfo: [:],
+        actions: [["id": "START_QUIZ", "text": "Start Quiz"], "not-an-object"],
+        sound: nil
+      ) { continuation.resume(returning: $0) }
+    }
+
+    #expect(error != nil)
+    #expect(scheduler.presented.isEmpty)
+  }
+
+  @Test func theBridgeRejectsMoreThanThreeActionsEvenWhenSomeItemsAreMalformed() async throws {
+    let scheduler = RecordingLocalNotificationScheduler()
+    await ComRaid.shared.resetForTests()
+    try await ComRaid.shared.configureForTests(
+      .init(appId: "cr_app_test", apnsEnvironment: .sandbox, storageSuiteName: "comraid.bridge.\(UUID().uuidString)"),
+      transport: BridgeLocalTransport(),
+      tokenProvider: BridgeLocalToken(),
+      subscriptionStore: InMemorySubscriptionStore(),
+      localNotificationScheduler: scheduler
+    )
+
+    let error: NSError? = await withCheckedContinuation { continuation in
+      ComRaidObjCBridge.shared.presentLocalNotification(
+        id: "too-many",
+        title: "Play now",
+        body: "Your quiz is ready",
+        userInfo: [:],
+        actions: [
+          ["id": "a", "text": "A"],
+          ["id": "b", "text": "B"],
+          ["id": "c", "text": "C"],
+          "not-an-object",
+        ],
+        sound: nil
+      ) { continuation.resume(returning: $0) }
+    }
+
+    #expect(error != nil)
+    #expect(scheduler.presented.isEmpty)
+  }
+
+  @Test func theBridgeReturnsTheSwiftValidationMessageForABlankTitle() async throws {
+    let scheduler = RecordingLocalNotificationScheduler()
+    await ComRaid.shared.resetForTests()
+    try await ComRaid.shared.configureForTests(
+      .init(appId: "cr_app_test", apnsEnvironment: .sandbox, storageSuiteName: "comraid.bridge.\(UUID().uuidString)"),
+      transport: BridgeLocalTransport(),
+      tokenProvider: BridgeLocalToken(),
+      subscriptionStore: InMemorySubscriptionStore(),
+      localNotificationScheduler: scheduler
+    )
+
+    let error: NSError? = await withCheckedContinuation { continuation in
+      ComRaidObjCBridge.shared.presentLocalNotification(
+        id: "blank-title",
+        title: "  ",
+        body: "Your quiz is ready",
+        userInfo: [:],
+        actions: nil,
+        sound: nil
+      ) { continuation.resume(returning: $0) }
+    }
+
+    let nsError = try #require(error)
+    #expect(nsError.localizedDescription.contains("Local notification title is required"))
+    #expect(scheduler.presented.isEmpty)
+  }
 }
