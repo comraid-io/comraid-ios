@@ -119,7 +119,7 @@ public actor ComRaid {
     deviceInfoProvider = { SystemDeviceInfo.collect() }
     sessionTracker = SessionTracker()
     permissionSource = SystemNotificationPermissionSource(center: notificationCenter)
-    lastSyncedPermission = nil
+    lastSyncedPermission = store?.lastSyncedPermission()
     needsInAppForegroundFetch = true
     #if canImport(UIKit)
     inApp = makeInAppManager(
@@ -182,7 +182,7 @@ public actor ComRaid {
     if let countdownActivities { self.countdownActivities = countdownActivities }
     if let genericActivities { self.genericActivities = genericActivities }
     self.permissionSource = permissionSource
-    lastSyncedPermission = nil
+    lastSyncedPermission = store?.lastSyncedPermission()
     replaceActivityTracker(api: api!, retryDelays: activityRetryDelays)
     replaceStartTokenReporter(api: api!, observe: false)
     Task { await attachRunningGenericActivities() }
@@ -524,7 +524,7 @@ public actor ComRaid {
     )
     store.save(subscriptionId: result.subscriptionId, credential: result.credential)
     self.store?.setTokenDirty(false)
-    if let permission { lastSyncedPermission = permission }
+    rememberPermissionSynced(permission)
     sessionTracker.markSessionRecorded()
     // A fresh install has no Subscription at launch, so its foreground fetch could not run: do it now.
     needsInAppForegroundFetch = false
@@ -549,7 +549,7 @@ public actor ComRaid {
         permission: permission
       )
       self.store?.setTokenDirty(false)
-      if let permission { lastSyncedPermission = permission }
+      rememberPermissionSynced(permission)
     } else {
       let result = try await api.register(
         token: token,
@@ -561,7 +561,7 @@ public actor ComRaid {
       store.save(subscriptionId: result.subscriptionId, credential: result.credential)
       needsInAppForegroundFetch = false
       startInAppFetch()
-      if let permission { lastSyncedPermission = permission }
+      rememberPermissionSynced(permission)
       sessionTracker.markSessionRecorded()
     }
   }
@@ -1255,14 +1255,18 @@ public actor ComRaid {
       return
     }
     do {
-      try await api.session(
-        subscriptionId: subscriptionId,
-        credential: credential,
-        properties: resolvedProperties(),
-        permission: permission
-      )
-      if shouldSession { sessionTracker.markSessionRecorded() }
-      if let permission { lastSyncedPermission = permission }
+      if shouldSession {
+        try await api.session(
+          subscriptionId: subscriptionId,
+          credential: credential,
+          properties: resolvedProperties(),
+          permission: permission
+        )
+        sessionTracker.markSessionRecorded()
+        rememberPermissionSynced(permission)
+      } else if permissionChanged {
+        try await refreshPermissionWithoutSession(permission: permission)
+      }
     } catch {
       // Best-effort; next eligible foreground retries.
     }
@@ -1278,23 +1282,38 @@ public actor ComRaid {
   private func reportPermission(force: Bool) async {
     guard let permission = await currentPermission() else { return }
     if !force, permission == lastSyncedPermission { return }
-    guard let api,
-          let store = subscriptionStore,
-          let subscriptionId = store.subscriptionId, !subscriptionId.isEmpty,
-          let credential = store.credential, !credential.isEmpty else {
-      return
-    }
     do {
-      try await api.session(
-        subscriptionId: subscriptionId,
-        credential: credential,
-        properties: resolvedProperties(),
-        permission: permission
-      )
-      lastSyncedPermission = permission
+      try await refreshPermissionWithoutSession(permission: permission)
     } catch {
       // Best-effort; next foreground retries if the snapshot still differs.
     }
+  }
+
+  /// Persist permission on an existing Subscription without counting a session.
+  /// Register refresh with the stored credential does not increment `session_count`.
+  private func refreshPermissionWithoutSession(permission: NotificationPermissionSnapshot?) async throws {
+    guard let api,
+          let credentials = subscriptionStore,
+          let credential = credentials.credential, !credential.isEmpty,
+          credentials.subscriptionId?.isEmpty == false else {
+      return
+    }
+    let tokens = try requireTokenProvider()
+    let token = try await tokens.currentToken()
+    let result = try await api.register(
+      token: token,
+      properties: resolvedProperties(),
+      subscriptionCredential: credential,
+      permission: permission
+    )
+    credentials.save(subscriptionId: result.subscriptionId, credential: result.credential)
+    rememberPermissionSynced(permission)
+  }
+
+  private func rememberPermissionSynced(_ permission: NotificationPermissionSnapshot?) {
+    guard let permission else { return }
+    lastSyncedPermission = permission
+    store?.rememberSyncedPermission(permission)
   }
 }
 

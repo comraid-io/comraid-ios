@@ -124,17 +124,16 @@ import UserNotifications
     status: .authorized,
     enabled: true
   )
-  harness.store.save(subscriptionId: "sub-1", credential: "cred-1")
   harness.transport.nextResponse = HttpResponse(
-    statusCode: 200,
-    body: Data(#"{"subscription_id":"sub-1","session_count":2,"last_seen_at":"2026-01-01T00:00:00Z"}"#.utf8)
+    statusCode: 201,
+    body: Data(#"{"subscription_id":"sub-new","subscription_credential":"cred-new","channel":"push","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
   )
 
   try await harness.comraid.register()
   harness.transport.clearRequests()
   harness.transport.nextResponse = HttpResponse(
     statusCode: 200,
-    body: Data(#"{"subscription_id":"sub-new","session_count":2,"last_seen_at":"2026-01-01T00:00:00Z"}"#.utf8)
+    body: Data(#"{"subscription_id":"sub-new","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
   )
 
   harness.permission.set(status: .denied, enabled: false)
@@ -143,10 +142,37 @@ import UserNotifications
   await harness.comraid.handleAppForegroundForTests()
 
   let request = harness.transport.requests.single()
-  #expect(request.path == "/mobile/subscriptions/sub-1/session")
+  #expect(request.path == "/mobile/subscriptions")
+  #expect(!request.path.hasSuffix("/session"))
   let body = try jsonBody(request)
+  #expect(body["subscription_credential"] as? String == "cred-new")
   #expect(body["authorization_status"] as? String == "denied")
   #expect(body["notifications_enabled"] as? Bool == false)
+}
+
+@Test func permissionOnlyForegroundDoesNotPostSession() async throws {
+  let harness = try await PermissionHarness.make(
+    status: .authorized,
+    enabled: true
+  )
+  harness.transport.nextResponse = HttpResponse(
+    statusCode: 201,
+    body: Data(#"{"subscription_id":"sub-new","subscription_credential":"cred-new","channel":"push","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
+  )
+  try await harness.comraid.register()
+  harness.transport.clearRequests()
+  harness.transport.nextResponse = HttpResponse(
+    statusCode: 200,
+    body: Data(#"{"subscription_id":"sub-new","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
+  )
+
+  harness.permission.set(status: .denied, enabled: false)
+  await harness.comraid.handleAppBackgroundForTests()
+  harness.clock.now += 5 * 60
+  await harness.comraid.handleAppForegroundForTests()
+
+  #expect(harness.transport.requests.contains { $0.path.hasSuffix("/session") } == false)
+  #expect(harness.transport.requests.single().path == "/mobile/subscriptions")
 }
 
 @Test func foregroundWithinDebounceSkipsWhenPermissionUnchanged() async throws {
@@ -181,15 +207,17 @@ import UserNotifications
   harness.permission.grantOnRequest(status: .authorized, enabled: true)
   harness.transport.nextResponse = HttpResponse(
     statusCode: 200,
-    body: Data(#"{"subscription_id":"sub-1","session_count":1,"last_seen_at":"2026-01-01T00:00:00Z"}"#.utf8)
+    body: Data(#"{"subscription_id":"sub-1","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
   )
 
   let granted = try await harness.comraid.requestPermission()
 
   #expect(granted)
   let request = harness.transport.requests.single()
-  #expect(request.path == "/mobile/subscriptions/sub-1/session")
+  #expect(request.path == "/mobile/subscriptions")
+  #expect(!request.path.hasSuffix("/session"))
   let body = try jsonBody(request)
+  #expect(body["subscription_credential"] as? String == "cred-1")
   #expect(body["authorization_status"] as? String == "authorized")
   #expect(body["notifications_enabled"] as? Bool == true)
 }
@@ -203,15 +231,65 @@ import UserNotifications
   harness.permission.denyOnRequest()
   harness.transport.nextResponse = HttpResponse(
     statusCode: 200,
-    body: Data(#"{"subscription_id":"sub-1","session_count":1,"last_seen_at":"2026-01-01T00:00:00Z"}"#.utf8)
+    body: Data(#"{"subscription_id":"sub-1","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
   )
 
   let granted = try await harness.comraid.requestPermission()
 
   #expect(!granted)
-  let body = try jsonBody(harness.transport.requests.single())
+  let request = harness.transport.requests.single()
+  #expect(request.path == "/mobile/subscriptions")
+  #expect(!request.path.hasSuffix("/session"))
+  let body = try jsonBody(request)
   #expect(body["authorization_status"] as? String == "denied")
   #expect(body["notifications_enabled"] as? Bool == false)
+}
+
+@Test func lastSyncedPermissionSurvivesProcessDeath() async throws {
+  let suite = "comraid.test.permission.\(UUID().uuidString)"
+  defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+  let first = try await PermissionHarness.make(
+    status: .authorized,
+    enabled: true,
+    suiteName: suite
+  )
+  first.transport.nextResponse = HttpResponse(
+    statusCode: 201,
+    body: Data(#"{"subscription_id":"sub-new","subscription_credential":"cred-new","channel":"push","anonymous":true,"platform":"ios","provider":"apns"}"#.utf8)
+  )
+  try await first.comraid.register()
+
+  let persisted = ComRaidStore(suiteName: suite).lastSyncedPermission()
+  #expect(persisted?.authorizationStatus == .authorized)
+  #expect(persisted?.notificationsEnabled == true)
+
+  let restarted = try await PermissionHarness.make(
+    status: .authorized,
+    enabled: true,
+    suiteName: suite,
+    store: first.store,
+    transport: first.transport,
+    clock: first.clock,
+    permission: first.permission
+  )
+  restarted.transport.clearRequests()
+  restarted.transport.nextResponse = HttpResponse(
+    statusCode: 200,
+    body: Data(#"{"subscription_id":"sub-new","session_count":2,"last_seen_at":"2026-01-01T00:00:00Z"}"#.utf8)
+  )
+
+  // Cold start records a session. After that, unchanged permission must stay quiet
+  // even though the previous process's in-memory snapshot is gone.
+  await restarted.comraid.handleAppForegroundForTests()
+  #expect(restarted.transport.requests.single().path == "/mobile/subscriptions/sub-new/session")
+  restarted.transport.clearRequests()
+
+  await restarted.comraid.handleAppBackgroundForTests()
+  restarted.clock.now += 5 * 60
+  await restarted.comraid.handleAppForegroundForTests()
+
+  #expect(restarted.transport.requests.isEmpty)
 }
 
 @Test func permissionPromptWithoutSubscriptionDoesNotPost() async throws {
@@ -241,18 +319,24 @@ private struct PermissionHarness {
   let store: InMemorySubscriptionStore
   let clock: TestClock
   let permission: FakePermissionSource
+  let suiteName: String
 
   static func make(
     status: ComRaidAuthorizationStatus,
-    enabled: Bool
+    enabled: Bool,
+    suiteName: String = "comraid.test.permission.\(UUID().uuidString)",
+    store: InMemorySubscriptionStore? = nil,
+    transport: PermissionRecordingTransport? = nil,
+    clock: TestClock? = nil,
+    permission: FakePermissionSource? = nil
   ) async throws -> PermissionHarness {
     let comraid = ComRaid.isolatedForTests()
-    let transport = PermissionRecordingTransport()
-    let store = InMemorySubscriptionStore()
-    let clock = TestClock()
-    let permission = FakePermissionSource(status: status, enabled: enabled)
+    let transport = transport ?? PermissionRecordingTransport()
+    let store = store ?? InMemorySubscriptionStore()
+    let clock = clock ?? TestClock()
+    let permission = permission ?? FakePermissionSource(status: status, enabled: enabled)
     try await comraid.configureForTests(
-      .init(appId: "cr_app_test", apnsEnvironment: .sandbox),
+      .init(appId: "cr_app_test", apnsEnvironment: .sandbox, storageSuiteName: suiteName),
       transport: transport,
       tokenProvider: PermissionFakeTokenProvider(token: "apns-token-1"),
       subscriptionStore: store,
@@ -264,7 +348,8 @@ private struct PermissionHarness {
       transport: transport,
       store: store,
       clock: clock,
-      permission: permission
+      permission: permission,
+      suiteName: suiteName
     )
   }
 }
