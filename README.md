@@ -13,7 +13,7 @@ Package product/module: **`ComRaid`**.
 **Swift Package Manager.** In Xcode, choose **File → Add Package Dependencies** and enter `https://github.com/comraid-io/comraid-ios`. Or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/comraid-io/comraid-ios", from: "0.1.0")
+.package(url: "https://github.com/comraid-io/comraid-ios", from: "0.3.0")
 ```
 
 Then `import ComRaid`. Tags have no `v` prefix. New versions are not published to CocoaPods trunk.
