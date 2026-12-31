@@ -224,7 +224,19 @@ public enum RemoteNotificationDisplay {
   public static func registerCategories(from data: [String: String]) async {
     let next = categories(from: data)
     guard !next.isEmpty else { return }
-    let center = UNUserNotificationCenter.current()
+    await registerCategories(next, center: .current())
+  }
+
+  static func registerCategories(from data: [String: String], center: UNUserNotificationCenter) async {
+    let next = categories(from: data)
+    guard !next.isEmpty else { return }
+    await registerCategories(next, center: center)
+  }
+
+  private static func registerCategories(
+    _ next: [UNNotificationCategory],
+    center: UNUserNotificationCenter
+  ) async {
     let existing = await center.notificationCategories()
     center.setNotificationCategories(mergingCategories(existing: Array(existing), with: next))
   }

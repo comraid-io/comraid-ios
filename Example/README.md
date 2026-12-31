@@ -60,6 +60,11 @@ What `simctl push` cannot do:
 
 The SDK never opens links. The example reads `deepLink` in its opened listener and shows it; a real app would navigate to a screen.
 
+## Local notifications with action buttons
+
+On the **Local** tab, **Show with buttons** calls `presentLocalNotification` and **Schedule (10 s)** schedules the same
+content. Long-press the banner to see the buttons. The event log shows `opened` with `action=start_quiz` or `action=later`.
+
 ## Countdown and pinned
 
 The app has the same tabs and buttons as the Android example. On iOS the countdown runs as a Live Activity (the
