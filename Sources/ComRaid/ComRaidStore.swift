@@ -42,4 +42,27 @@ final class ComRaidStore: @unchecked Sendable {
       if dirty { defaults.set(true, forKey: tokenDirtyKey) } else { defaults.removeObject(forKey: tokenDirtyKey) }
     }
   }
+
+  private let permissionStatusKey = "comraid.permission.authorization_status.v1"
+  private let permissionEnabledKey = "comraid.permission.notifications_enabled.v1"
+
+  /// Last permission snapshot successfully sent to ComRaid. Survives process death.
+  func lastSyncedPermission() -> NotificationPermissionSnapshot? {
+    lock.withLock {
+      guard let raw = defaults.string(forKey: permissionStatusKey),
+            let status = ComRaidAuthorizationStatus(rawValue: raw),
+            defaults.object(forKey: permissionEnabledKey) != nil else { return nil }
+      return NotificationPermissionSnapshot(
+        authorizationStatus: status,
+        notificationsEnabled: defaults.bool(forKey: permissionEnabledKey)
+      )
+    }
+  }
+
+  func rememberSyncedPermission(_ snapshot: NotificationPermissionSnapshot) {
+    lock.withLock {
+      defaults.set(snapshot.authorizationStatus.rawValue, forKey: permissionStatusKey)
+      defaults.set(snapshot.notificationsEnabled, forKey: permissionEnabledKey)
+    }
+  }
 }

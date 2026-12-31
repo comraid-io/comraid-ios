@@ -37,6 +37,9 @@ Then:
 1. **Request permission** and allow. The app receives an APNs token, forwards it with `setAPNsDeviceToken` and calls `register()`. The log shows `register: ok` when your API is reachable. **Register** repeats this.
 2. **Login** with an External user ID (add a JWT if the Project requires Identity verification), then **Logout**.
 
+The SDK reports the notification permission to ComRaid on register, after **Request permission**, and when the app comes
+back to the front after a change in Settings. The Dashboard shows it on the Contact's Endpoint.
+
 The Subscription is kept in the Keychain, so it can outlive deleting the app from a simulator.
 
 ## Test pushes with `simctl`
