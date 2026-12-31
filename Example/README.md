@@ -63,6 +63,12 @@ What `simctl push` cannot do:
 
 The SDK never opens links. The example reads `deepLink` in its opened listener and shows it; a real app would navigate to a screen.
 
+## Image and sound
+
+On the **Local** tab, **Show with image and chime** shows a picture and plays the bundled `App/chime.caf`. To hear it on
+a push, set the Notification's **Sound** to `chime.caf` in the Dashboard. A picture on a push needs a real device,
+because the simulator does not run the extension.
+
 ## Local notifications with action buttons
 
 On the **Local** tab, **Show with buttons** calls `presentLocalNotification` and **Schedule (10 s)** schedules the same

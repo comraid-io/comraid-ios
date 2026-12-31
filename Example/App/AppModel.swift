@@ -176,6 +176,18 @@ final class AppModel: ObservableObject {
     }
   }
 
+  /// A picture and the bundled `chime.caf`. The picture needs internet access.
+  func showImageAndSound() async {
+    await run("presentNotification: image and chime") {
+      try await ComRaid.shared.presentNotification(data: [
+        "cr_title": "Image and chime",
+        "cr_body": "Long-press to see the picture",
+        "cr_image_url": "https://comraid.io/og.png",
+        "cr_sound": "chime.caf",
+      ])
+    }
+  }
+
   /// The same content for "now" and "later". The tap is logged with its action id in `opened`.
   private static let quiz = ComRaidNotification(
     id: buttonsId,

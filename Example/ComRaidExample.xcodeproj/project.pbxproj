@@ -140,6 +140,7 @@
 				C0DE00000000000000000043 /* Sources */,
 				C0DE00000000000000000041 /* Frameworks */,
 				C0DE00000000000000000005 /* Embed Foundation Extensions */,
+				C0DE00000000000000000045 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -237,6 +238,16 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C0DE00000000000000000045 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		C0DE00000000000000000043 /* Sources */ = {
