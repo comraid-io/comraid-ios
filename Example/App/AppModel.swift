@@ -164,6 +164,7 @@ final class AppModel: ObservableObject {
   private static let timerId = "example-countdown"
   private static let pinnedId = "example-pinned"
   private static let reminderId = "example-reminder"
+  private static let buttonsId = "example-buttons"
 
   func showLocalNotification() async {
     await run("presentNotification") {
@@ -173,6 +174,29 @@ final class AppModel: ObservableObject {
         "cr_deep_link": "comraidexample://orders/42",
       ])
     }
+  }
+
+  /// The same content for "now" and "later". The tap is logged with its action id in `opened`.
+  private static let quiz = ComRaidNotification(
+    id: buttonsId,
+    title: "Daily quiz",
+    body: "Ten questions are waiting",
+    userInfo: ["quiz_id": "42"],
+    actions: [.init(id: "start_quiz", text: "Start quiz"), .init(id: "later", text: "Later")]
+  )
+
+  func showWithButtons() async {
+    await run("presentLocalNotification") { try await ComRaid.shared.presentLocalNotification(Self.quiz) }
+  }
+
+  func scheduleWithButtons() async {
+    await run("schedule: with buttons in 10 seconds") {
+      try await ComRaid.shared.schedule(.init(notification: Self.quiz, triggerDate: Date().addingTimeInterval(10)))
+    }
+  }
+
+  func removeWithButtons() async {
+    await run("cancel with buttons") { try await ComRaid.shared.cancel(id: Self.buttonsId) }
   }
 
   func showPinned() async {

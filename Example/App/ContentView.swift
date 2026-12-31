@@ -100,6 +100,15 @@ private struct LocalTab: View {
       action("Show local notification") { await model.showLocalNotification() }
     }
     Section {
+      action("Show with buttons") { await model.showWithButtons() }
+      action("Schedule (10 s)") { await model.scheduleWithButtons() }
+      action("Remove") { await model.removeWithButtons() }
+    } header: {
+      Text("Action buttons")
+    } footer: {
+      Text("Tap the notification or a button: the event log shows which one.")
+    }
+    Section {
       action("Show pinned") { await model.showPinned() }
       action("Remove pinned") { await model.removePinned() }
     } header: {
