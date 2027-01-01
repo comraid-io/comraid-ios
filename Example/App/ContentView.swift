@@ -26,6 +26,12 @@ struct ContentView: View {
       }
       .padding()
     }
+    .alert(model.popup?.title ?? "New message", isPresented: popupShown) {
+      Button("Open") { Task { await model.openPopup() } }
+      Button("Close", role: .cancel) { model.popup = nil }
+    } message: {
+      Text(model.popup?.body ?? "")
+    }
     .onChange(of: scenePhase) { phase in
       guard phase == .active else { return }
       // Picks up lines the extension wrote, and permission changes made in Settings.
@@ -35,6 +41,11 @@ struct ContentView: View {
         await model.refresh()
       }
     }
+  }
+
+  private var popupShown: Binding<Bool> {
+    // "Open" still needs the push after the alert has closed, so the buttons clear it.
+    Binding(get: { model.popup != nil }, set: { _ in })
   }
 
   private func tab<Content: View>(_ title: String, _ icon: String, @ViewBuilder content: () -> Content) -> some View {
@@ -84,6 +95,7 @@ struct ContentView: View {
       Text(title)
       Spacer()
       Text(value).foregroundColor(.secondary).font(.footnote)
+        .accessibilityIdentifier("\(title) value")
     }
   }
 }
@@ -96,6 +108,24 @@ private struct LocalTab: View {
   @State private var minutes = 1
 
   var body: some View {
+    Section {
+      Picker("Handler", selection: Binding(
+        get: { model.foregroundChoice },
+        set: { choice in Task { await model.setForegroundChoice(choice) } }
+      )) {
+        ForEach(ForegroundChoice.allCases) { Text($0.label).tag($0) }
+      }
+      Picker("displayForegroundNotifications", selection: Binding(
+        get: { model.foregroundSetting },
+        set: { setting in Task { await model.setForegroundSetting(setting) } }
+      )) {
+        ForEach(ForegroundSetting.allCases) { Text($0.label).tag($0) }
+      }
+    } header: {
+      Text("When a push arrives while the app is open")
+    } footer: {
+      Text("Adding a foreground handler lets the app decide what to show.")
+    }
     Section("Local notification") {
       action("Show local notification") { await model.showLocalNotification() }
       action("Show with image and chime") { await model.showImageAndSound() }

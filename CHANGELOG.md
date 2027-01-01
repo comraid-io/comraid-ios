@@ -2,8 +2,14 @@
 
 ## Unreleased
 
+### Changed
+
+- **A foreground message listener now decides what shows while the app is open.** If your app calls `addForegroundMessageListener` and does not set `displayForegroundNotifications`, pushes no longer show by themselves while the app is open: call `presentNotification` in the listener, or set `displayForegroundNotifications` to `true` to keep the old behaviour. Apps without a foreground listener, and pushes that arrive in the background, are not affected.
+- `ComRaidConfiguration.displayForegroundNotifications` is now `Bool?`, where `nil` (the default) means not set. Code that passes `true` or `false` compiles as before.
 ### Fixed
 
+- **`presentNotification` and Local notifications show while the app is open** even when `displayForegroundNotifications` is `false`, and no longer run the foreground listener again. If your notification delegate had its own check for them, you can remove it.
+- **Presenting a push that is already showing leaves one Notification** instead of two.
 - **The SDK recovers after your server detaches a device.** Before, `login()` and `logout()` failed on that phone until the app called `register()`. Now `login()` registers a fresh Subscription and tries once more, `logout()` counts as logged out, and the next session on app open registers a fresh anonymous Subscription. The previous user is never logged back in.
 - **The stored user is cleared whenever registering returns a different Subscription**, because a new one starts out anonymous. `setAttributes` then reports that nobody is logged in instead of being refused by the server.
 

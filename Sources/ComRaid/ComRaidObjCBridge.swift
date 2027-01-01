@@ -32,6 +32,24 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     displayForegroundNotifications: Bool,
     completion: @escaping @Sendable (NSError?) -> Void
   ) {
+    configure(
+      appId: appId,
+      apiBaseURL: apiBaseURL,
+      apnsEnvironment: apnsEnvironment,
+      storageSuiteName: storageSuiteName,
+      displayForeground: displayForegroundNotifications,
+      completion: completion
+    )
+  }
+
+  private func configure(
+    appId: String,
+    apiBaseURL: String?,
+    apnsEnvironment: String?,
+    storageSuiteName: String?,
+    displayForeground: Bool?,
+    completion: @escaping @Sendable (NSError?) -> Void
+  ) {
     let configuredSuite = storageSuiteName?.isEmpty == false
       ? storageSuiteName
       : (Bundle.main.object(forInfoDictionaryKey: "ComRaidStorageSuiteName") as? String)
@@ -61,7 +79,7 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
             apiBaseURL: baseURL,
             apnsEnvironment: env,
             storageSuiteName: configuredSuite,
-            displayForegroundNotifications: displayForegroundNotifications
+            displayForegroundNotifications: displayForeground
           )
         )
         self.attachReceiveListenersIfNeeded()
@@ -72,7 +90,7 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     }
   }
 
-  /// Backward-compatible configure (foreground display defaults to true).
+  /// Configure with `displayForegroundNotifications` not set, which is not the same as `true`.
   @objc public func configure(
     appId: String,
     apiBaseURL: String?,
@@ -85,7 +103,7 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
       apiBaseURL: apiBaseURL,
       apnsEnvironment: apnsEnvironment,
       storageSuiteName: storageSuiteName,
-      displayForegroundNotifications: true,
+      displayForeground: nil,
       completion: completion
     )
   }
@@ -96,6 +114,8 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
    */
   @objc public func setEventEmitter(_ emitter: (@Sendable (String, NSDictionary) -> Void)?) {
     listenerLock.withLock { eventEmitter = emitter }
+    // A new or gone JavaScript side has no handlers until it says so.
+    RemoteReceiveHub.shared.setWrapperHandlerRegistered(false)
     if emitter != nil {
       attachReceiveListenersIfNeeded()
       attachInAppListenerIfNeeded()
@@ -192,6 +212,18 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
     }
   }
 
+  /**
+   Tells the SDK whether the wrapper's developer has a foreground handler (`onMessage`). The bridge's
+   own listener only forwards events, so it does not count as one.
+   */
+  @objc public func setForegroundHandlerRegistered(
+    _ registered: Bool,
+    completion: @escaping @Sendable (NSError?) -> Void
+  ) {
+    RemoteReceiveHub.shared.setWrapperHandlerRegistered(registered)
+    completion(nil)
+  }
+
   @objc public func handleRemoteNotification(
     userInfo: NSDictionary,
     appInForeground: Bool,
@@ -238,7 +270,7 @@ public final class ComRaidObjCBridge: NSObject, @unchecked Sendable {
   private func attachReceiveListenersIfNeeded() {
     listenerLock.withLock {
       if foregroundToken == nil {
-        foregroundToken = RemoteReceiveHub.shared.addForegroundMessageListener { [weak self] event in
+        foregroundToken = RemoteReceiveHub.shared.addForegroundMessageListener(isHandler: false) { [weak self] event in
           self?.emit("comraid_message", Self.remoteMessageDictionary(event))
         }
       }

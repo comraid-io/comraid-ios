@@ -16,7 +16,8 @@ final class NotificationService: UNNotificationServiceExtension {
     EventLog.add("extension: enriching \"\(request.content.title)\"")
     nonisolated(unsafe) let service = self
     nonisolated(unsafe) let request = request
-    Task {
+    // `@Sendable` because Xcode 16 refuses these captures in a plain task closure.
+    Task { @Sendable in
       let content = await RemoteNotificationDisplay.enrich(request, storageSuiteName: appGroup)
       service.deliver(content)
     }

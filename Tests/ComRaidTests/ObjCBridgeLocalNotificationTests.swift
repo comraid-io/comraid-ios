@@ -161,3 +161,21 @@ extension SharedSDKTests {
     #expect(scheduler.presented.isEmpty)
   }
 }
+
+extension SharedSDKTests {
+  @Test func theBridgeListenerIsNotAHandlerUntilJavaScriptSaysSo() async {
+    let hub = RemoteReceiveHub.shared
+    await ComRaid.shared.resetForTests()
+    ComRaidObjCBridge.shared.resetForTests()
+    ComRaidObjCBridge.shared.setEventEmitter { _, _ in }
+    #expect(!hub.hasForegroundHandler())
+
+    ComRaidObjCBridge.shared.setForegroundHandlerRegistered(true) { _ in }
+    #expect(hub.hasForegroundHandler())
+
+    // JavaScript reloads: its handlers are gone.
+    ComRaidObjCBridge.shared.setEventEmitter { _, _ in }
+    #expect(!hub.hasForegroundHandler())
+    ComRaidObjCBridge.shared.resetForTests()
+  }
+}

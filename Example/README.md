@@ -52,14 +52,26 @@ xcrun simctl push 'iPhone 18 Pro' io.comraid.example.ios Payloads/alert-actions.
 xcrun simctl push 'iPhone 18 Pro' io.comraid.example.ios Payloads/alert-countdown-pinned.apns
 ```
 
-- With the app in the foreground, `alert.apns` shows a banner and logs `received (foreground)`.
+- With the app in the foreground, `alert.apns` logs `received (foreground)` and the example's handler shows it. On the
+  **Local** tab you can choose what the handler does (none, show it, its own popup, a Local notification, or ignore it)
+  and the value of `displayForegroundNotifications`.
 - With the app in the background or closed, tapping the banner logs `opened` and shows the deep link `comraidexample://orders/42`.
 - The delivery id and attribution token are made up, so a real API will not accept their ACKs.
 
 What `simctl push` cannot do:
 
 - **It does not run the Notification Service Extension.** `alert-actions.apns` therefore arrives without its image, and without action buttons unless the app has already registered that button set. Test the extension with real APNs delivery. (`cdn.example.com` image URLs are placeholders; use a real image URL.)
-- **It rejects `data-only.apns`** ("Notification has no user visible content"), because a Data-only Notification has only `content-available`. The file is here as the contract shape. When such a push reaches the app, the example shows it with `presentNotification`. iOS delivers these on a best-effort basis.
+- **It rejects `data-only.apns`** ("Notification has no user visible content"), because a Data-only Notification has only `content-available`. The file is here as the contract shape. When such a push reaches the app in the background, the example shows it with `presentNotification`; while the app is open the handler you chose decides. iOS delivers these on a best-effort basis.
+
+### Automated check
+
+```sh
+Example/SimulatorTests/run
+```
+
+Run from the repo root. It builds the app, creates a new simulator, allows notifications, sends pushes while the app is
+open for each combination of handler and setting, and checks how many Notifications show and how often the handler ran.
+It deletes the simulator afterwards and needs no server or Apple account.
 
 The SDK never opens links. The example reads `deepLink` in its opened listener and shows it; a real app would navigate to a screen.
 

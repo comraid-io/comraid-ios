@@ -57,6 +57,18 @@ enum PushPayload {
     "cr_activity_status_text",
   ]
 
+  /**
+   Set on what the SDK posts itself: `presentNotification` copies and Local notifications. Both come
+   back through the host's notification delegate, where they must show without counting as a new push.
+   Never on the wire, so it is not in the Push payload contract. Like every `cr_*` key, the server
+   refuses it from senders and `senderData` drops it, so neither senders nor developers can set or see it.
+   */
+  static let sdkCreatedKey = "cr_sdk_created"
+
+  static func isSdkCreated(_ data: [String: String]) -> Bool {
+    data[sdkCreatedKey] == "true"
+  }
+
   static func attribution(_ data: [String: String]?) -> DeliveryAttribution? {
     guard let data else { return nil }
     guard let deliveryId = data["cr_delivery_id"]?.trimmingCharacters(in: .whitespacesAndNewlines),

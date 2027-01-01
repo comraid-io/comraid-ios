@@ -16,18 +16,19 @@ public struct ComRaidConfiguration: Sendable, Equatable {
   public var apnsEnvironment: APNsEnvironment
   public var storageSuiteName: String?
   /**
-   When true (default), non–data-only Notifications are shown by the SDK in the
-   foreground (`willPresent` returns banner options). Set false to handle alerts
-   only via receive listeners / `onMessage`.
+   Whether a push shows by itself while the app is open. Not set (`nil`, the default): it shows,
+   unless the app added a foreground message listener, which then decides what to show.
+   `true` always shows it, `false` never does. `presentNotification`, Local notifications and
+   pushes that arrive while the app is not open ignore this setting.
    */
-  public var displayForegroundNotifications: Bool
+  public var displayForegroundNotifications: Bool?
 
   public init(
     appId: String,
     apiBaseURL: URL = URL(string: "https://api.comraid.io")!,
     apnsEnvironment: APNsEnvironment? = nil,
     storageSuiteName: String? = nil,
-    displayForegroundNotifications: Bool = true
+    displayForegroundNotifications: Bool? = nil
   ) {
     self.appId = appId
     self.apiBaseURL = apiBaseURL

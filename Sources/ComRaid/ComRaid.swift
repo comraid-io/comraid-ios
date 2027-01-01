@@ -62,6 +62,11 @@ public actor ComRaid {
 
   /// Receive, open and token listeners. Process-wide (`RemoteReceiveHub.shared`) outside tests.
   private let receiveHub: RemoteReceiveHub
+  private var foregroundDeliveries = ForegroundDeliveries()
+  /// Posts a `presentNotification` copy. Replaced in tests, which have no notification center.
+  private var presentRemote: @Sendable ([String: String]) async throws -> Void = {
+    try await RemoteNotificationDisplay.present(data: $0)
+  }
 
   public init(notificationCenter: UNUserNotificationCenter? = nil) {
     self.injectedNotificationCenter = notificationCenter
@@ -158,7 +163,8 @@ public actor ComRaid {
     deliveredNotificationCenter: (any DeliveredNotificationCenter)? = nil,
     countdownActivities: (any CountdownActivityControlling)? = nil,
     genericActivities: (any GenericActivityControlling)? = nil,
-    permissionSource: (any NotificationPermissionSource)? = nil
+    permissionSource: (any NotificationPermissionSource)? = nil,
+    presentRemote: (@Sendable ([String: String]) async throws -> Void)? = nil
   ) throws {
     let trimmedAppId = configuration.appId.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedAppId.isEmpty else {
@@ -181,6 +187,7 @@ public actor ComRaid {
     )
     self.localNotificationScheduler = localNotificationScheduler
     self.deliveredNotificationCenter = deliveredNotificationCenter
+    if let presentRemote { self.presentRemote = presentRemote }
     if let countdownActivities { self.countdownActivities = countdownActivities }
     if let genericActivities { self.genericActivities = genericActivities }
     self.permissionSource = permissionSource
@@ -352,6 +359,11 @@ public actor ComRaid {
     receiveHub.getInitialNotification()
   }
 
+  /**
+   Runs only while the app is open. Once you add it, you decide what to show: call
+   `presentNotification`, show your own UI, or do nothing. To keep pushes showing by themselves as
+   well, set `displayForegroundNotifications` to `true`.
+   */
   @discardableResult
   public func addForegroundMessageListener(_ listener: @escaping RemoteMessageListener) -> ComRaidListenerToken {
     receiveHub.addForegroundMessageListener(listener)
@@ -403,6 +415,7 @@ public actor ComRaid {
   /**
    Post a local tray item from a received message's title/body/actions (optional promotion).
    Body/action taps auto ACK opened via `handleNotificationResponse` (with actionId for actions).
+   Shows whatever `displayForegroundNotifications` is, and replaces the same Delivery if it is showing.
    */
   public func presentNotification(_ event: RemoteMessageEvent) async throws {
     _ = try requireConfigured()
@@ -410,7 +423,37 @@ public actor ComRaid {
     guard !title.isEmpty else {
       throw ComRaidError.apiError("presentNotification requires a non-blank title")
     }
-    try await RemoteNotificationDisplay.present(data: RemoteMessageMapper.toPayload(event))
+    let deliveryId = event.deliveryId
+    foregroundDeliveries.setPresented(deliveryId, true)
+    do {
+      try await presentRemote(RemoteMessageMapper.toPayload(event))
+    } catch {
+      foregroundDeliveries.setPresented(deliveryId, false)
+      throw error
+    }
+    guard let deliveryId, await !removeSystemCopy(of: deliveryId),
+          foregroundDeliveries.wasShownBySystem(deliveryId) else { return }
+    // The system was told to show the original, but it is not in Notification Center yet.
+    Task {
+      for delay in [0.3, 0.7, 2] {
+        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        if await removeSystemCopy(of: deliveryId) { return }
+      }
+    }
+  }
+
+  /// Removes the original of a Delivery the SDK has posted its own copy of. Returns whether there was one.
+  private func removeSystemCopy(of deliveryId: String) async -> Bool {
+    let center = shownNotifications
+    let own = RemoteNotificationDisplay.presentedIdentifier(deliveryId: deliveryId)
+    let originals = await center.identifiers(deliveryId: deliveryId).filter { $0 != own }
+    guard !originals.isEmpty else { return false }
+    center.remove(identifiers: originals)
+    return true
+  }
+
+  private var shownNotifications: any DeliveredNotificationCenter {
+    deliveredNotificationCenter ?? SystemDeliveredNotificationCenter(center: notificationCenter)
   }
 
   /// Present from raw APNs-shaped data map (title via `cr_title`).
@@ -426,8 +469,7 @@ public actor ComRaid {
   public func removeNotification(id: String) async {
     let deliveryId = id.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !deliveryId.isEmpty else { return }
-    let center = deliveredNotificationCenter
-      ?? SystemDeliveredNotificationCenter(center: notificationCenter)
+    let center = shownNotifications
     let identifiers = await center.identifiers(deliveryId: deliveryId)
     guard !identifiers.isEmpty else { return }
     center.remove(identifiers: identifiers)
@@ -435,20 +477,28 @@ public actor ComRaid {
 
   /**
    Presentation options for `userNotificationCenter(_:willPresent:…)`.
-   Data-only never presents; non–data-only follows `displayForegroundNotifications`.
+   Call it after `handleRemoteNotification`. Data-only never presents. Otherwise
+   `displayForegroundNotifications` decides, or when it is not set, whether the app has a foreground
+   listener. `presentNotification` copies and Local notifications always present.
    */
   public func presentationOptions(for userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
     presentationOptions(forData: PushPayload.fromUserInfo(userInfo))
   }
 
   public func presentationOptions(forData data: [String: String]) -> UNNotificationPresentationOptions {
-    let displayFg = configuration?.displayForegroundNotifications
-      ?? SdkConfigStore(suiteName: configuration?.storageSuiteName).load()?.displayForegroundNotifications
-      ?? true
-    return RemoteDisplayPolicy.presentationOptions(
+    let displayFg = configuration.map(\.displayForegroundNotifications)
+      ?? SdkConfigStore().load()?.displayForegroundNotifications
+    let isPush = !PushPayload.isSdkCreated(data)
+    let deliveryId = RemoteMessageMapper.toEvent(data).deliveryId
+    // The handler already posted its own copy: showing the original too would make two.
+    if isPush && foregroundDeliveries.wasPresented(deliveryId) { return [] }
+    let options = RemoteDisplayPolicy.presentationOptions(
       data: data,
-      displayForegroundNotifications: displayFg
+      displayForegroundNotifications: displayFg,
+      hasForegroundHandler: foregroundDeliveries.hadHandler(deliveryId) ?? receiveHub.hasForegroundHandler()
     )
+    if isPush && !options.isEmpty { foregroundDeliveries.setShownBySystem(deliveryId) }
+    return options
   }
 
   /**
@@ -720,6 +770,12 @@ public actor ComRaid {
     data: [String: String],
     appInForeground: Bool = true
   ) async {
+    // A `presentNotification` copy or a Local notification coming back through the host's delegate.
+    if PushPayload.isSdkCreated(data) { return }
+    let event = RemoteMessageMapper.toEvent(data)
+    if appInForeground {
+      foregroundDeliveries.arrived(event.deliveryId, hasHandler: receiveHub.hasForegroundHandler())
+    }
     await RemoteNotificationDisplay.registerCategories(from: data)
     if let ackQueue {
       _ = await ackQueue.enqueueFromPayload(kind: .delivered, data: data)
@@ -731,10 +787,7 @@ public actor ComRaid {
       )
     }
     // Delivered ≠ opened: never auto-ACK opened on receive (ADR 0006).
-    receiveHub.notifyMessageReceived(
-      RemoteMessageMapper.toEvent(data),
-      appInForeground: appInForeground
-    )
+    receiveHub.notifyMessageReceived(event, appInForeground: appInForeground)
   }
 
   /**
