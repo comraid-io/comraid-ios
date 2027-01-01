@@ -98,6 +98,7 @@ private struct LocalTab: View {
   var body: some View {
     Section("Local notification") {
       action("Show local notification") { await model.showLocalNotification() }
+      action("Show with image and chime") { await model.showImageAndSound() }
     }
     Section {
       action("Show with buttons") { await model.showWithButtons() }
