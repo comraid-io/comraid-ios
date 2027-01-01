@@ -183,6 +183,8 @@ func login(externalUserId: String, jwt: String? = nil) async throws
 
 Binds the Subscription to a known Contact. Pass Identity verification **JWT** when the Project requires it. Persists the External user ID in the Keychain with the Subscription id and credential so `setAttributes` works after an app restart.
 
+If your server detached this device (`DELETE /contacts/{external_user_id}/endpoints` or `DELETE /endpoints/{endpoint_id}`), the SDK registers a fresh Subscription and tries the login once more.
+
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `externalUserId` | `String` | Contact External user ID (required, non-empty) |
@@ -196,7 +198,7 @@ Binds the Subscription to a known Contact. Pass Identity verification **JWT** wh
 func logout() async throws
 ```
 
-Makes the Subscription **Inactive** and clears its server credential. Clears the Keychain Subscription id, credential, and External user ID, then immediately registers a fresh Subscription on a new Anonymous contact. Mobile routes refuse the old row with `401 unauthorized` or `409 subscription_inactive`.
+Makes the Subscription **Inactive** and clears its server credential. Clears the Keychain Subscription id, credential, and External user ID, then immediately registers a fresh Subscription on a new Anonymous contact. Mobile routes refuse the old row with `401 unauthorized` or `409 subscription_inactive`. Also works when your server already detached this device.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -922,6 +924,8 @@ Direct `RemoteNotificationDisplay` builders stay Swift-only. Prefer the Swift `C
 `POST /mobile/subscriptions/{id}/session` runs automatically from the SDK on eligible
 foregrounds (see Automatic Properties and sessions). Hosts should not call it directly
 and should not invent a public client method.
+
+If your server detached this device, the next session call registers a fresh anonymous Subscription. The previous user is not logged back in: call `login` again when someone signs in to your app.
 
 ## Releasing
 

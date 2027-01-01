@@ -74,6 +74,23 @@ because the simulator does not run the extension.
 On the **Local** tab, **Show with buttons** calls `presentLocalNotification` and **Schedule (10 s)** schedules the same
 content. Long-press the banner to see the buttons. The event log shows `opened` with `action=start_quiz` or `action=later`.
 
+## Detach a phone from your server
+
+See what happens when your server removes a user's devices:
+
+1. **Register**, then **Login** as `asha`.
+2. Detach the user with a Secret API key:
+
+   ```bash
+   curl -X DELETE "$COMRAID_API/contacts/asha/endpoints" -H "Authorization: Bearer $COMRAID_API_KEY"
+   ```
+
+3. **Login** as `ravi`. It works without registering again: the SDK notices the old Subscription is gone and
+   registers a fresh one. **Logout** works too, and so does closing and reopening the app. Nobody is logged back in as `asha`.
+
+After reopening, the app still says it is logged in as `asha`: that is the example's own note, and the SDK does not
+tell the app about a detach. **Save attribute** then fails until you log in again.
+
 ## Countdown and pinned
 
 The app has the same tabs and buttons as the Android example. On iOS the countdown runs as a Live Activity (the

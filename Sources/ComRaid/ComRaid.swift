@@ -45,6 +45,8 @@ public actor ComRaid {
   private var foregroundFlushObserver: NSObjectProtocol?
   /// Set when `register` times out waiting for APNs; cleared on success or late auto-register.
   private var pendingRegisterAfterToken = false
+  /// Replaces a Subscription the server no longer accepts. Calls that fail together share one run.
+  private var recoveryTask: Task<Void, any Error>?
   /// In-app messages. The registrations below live here, not on the manager, so they apply even when
   /// the host sets a presenter, listener or trigger before `configure`, and survive re-configuring.
   private var inApp: InAppMessageManager?
@@ -522,7 +524,7 @@ public actor ComRaid {
       subscriptionCredential: store.credential,
       permission: permission
     )
-    store.save(subscriptionId: result.subscriptionId, credential: result.credential)
+    await storeRegistration(subscriptionId: result.subscriptionId, credential: result.credential, in: store)
     self.store?.setTokenDirty(false)
     rememberPermissionSynced(permission)
     sessionTracker.markSessionRecorded()
@@ -558,7 +560,7 @@ public actor ComRaid {
         permission: permission
       )
       self.store?.setTokenDirty(false)
-      store.save(subscriptionId: result.subscriptionId, credential: result.credential)
+      await storeRegistration(subscriptionId: result.subscriptionId, credential: result.credential, in: store)
       needsInAppForegroundFetch = false
       startInAppFetch()
       rememberPermissionSynced(permission)
@@ -566,19 +568,36 @@ public actor ComRaid {
     }
   }
 
+  /// Links this device to your user. If your server detached this device, a fresh Subscription is registered
+  /// and the login is tried once more.
   public func login(externalUserId: String, jwt: String? = nil) async throws {
     let api = try requireAPI()
     let store = try requireSubscriptionStore()
     let (subscriptionId, credential) = try requireSubscription()
     let trimmed = externalUserId.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { throw ComRaidError.invalidIdentifier }
+    do {
+      try await api.login(
+        subscriptionId: subscriptionId,
+        credential: credential,
+        externalUserId: trimmed,
+        jwt: jwt
+      )
+    } catch is SubscriptionGoneError {
+      try await replaceGoneSubscription(credential: credential)
+      let (freshId, freshCredential) = try requireSubscription()
+      do {
+        try await api.login(
+          subscriptionId: freshId,
+          credential: freshCredential,
+          externalUserId: trimmed,
+          jwt: jwt
+        )
+      } catch let gone as SubscriptionGoneError {
+        throw gone.publicError
+      }
+    }
     let previousExternalUserId = self.externalUserId
-    try await api.login(
-      subscriptionId: subscriptionId,
-      credential: credential,
-      externalUserId: trimmed,
-      jwt: jwt
-    )
     store.setExternalUserId(trimmed)
     self.externalUserId = trimmed
     // The Contact may change (an anonymous one merging into a known one): let the server decide again.
@@ -591,11 +610,19 @@ public actor ComRaid {
     await startTokenReporter?.flush()
   }
 
+  /// Unlinks your user, then registers a fresh Subscription for this device. Also works when your server
+  /// already detached this device.
   public func logout() async throws {
     let api = try requireAPI()
     let store = try requireSubscriptionStore()
     let (subscriptionId, credential) = try requireSubscription()
-    try await api.logout(subscriptionId: subscriptionId, credential: credential)
+    do {
+      try await api.logout(subscriptionId: subscriptionId, credential: credential)
+    } catch is SubscriptionGoneError {
+      // Already unlinked on the server: only the fresh Subscription is left to do.
+      try await replaceGoneSubscription(credential: credential)
+      return
+    }
     store.clear()
     externalUserId = nil
     // The next user must not see, or acknowledge, the previous user's messages.
@@ -1239,6 +1266,35 @@ public actor ComRaid {
     return ActivityReadiness(subscriptionId: subscriptionId, credential: credential)
   }
 
+  /// Saves what register returned. A Subscription id other than the stored one starts out anonymous, so the
+  /// previous user is forgotten here: only the app may link a user again, with `login`.
+  private func storeRegistration(
+    subscriptionId: String,
+    credential: String?,
+    in store: any SubscriptionCredentialStore
+  ) async {
+    let previousId = store.subscriptionId ?? ""
+    let isNew = !previousId.isEmpty && previousId != subscriptionId
+    if isNew {
+      store.setExternalUserId(nil)
+      externalUserId = nil
+    }
+    store.save(subscriptionId: subscriptionId, credential: credential)
+    // The next user must not see, or acknowledge, the previous user's messages.
+    if isNew { await inApp?.reset() }
+  }
+
+  /// Registers a fresh Subscription after the server refused `credential`. Local state changes only once that
+  /// worked. Does nothing when another call has already replaced it.
+  private func replaceGoneSubscription(credential: String) async throws {
+    if let recoveryTask { return try await recoveryTask.value }
+    guard try requireSubscriptionStore().credential == credential else { return }
+    let task = Task { try await register() }
+    recoveryTask = task
+    defer { recoveryTask = nil }
+    try await task.value
+  }
+
   private func requireSubscription() throws -> (String, String) {
     let store = try requireSubscriptionStore()
     guard let subscriptionId = store.subscriptionId, !subscriptionId.isEmpty,
@@ -1326,12 +1382,18 @@ public actor ComRaid {
     }
     do {
       if shouldSession {
-        try await api.session(
-          subscriptionId: subscriptionId,
-          credential: credential,
-          properties: resolvedProperties(),
-          permission: permission
-        )
+        do {
+          try await api.session(
+            subscriptionId: subscriptionId,
+            credential: credential,
+            properties: resolvedProperties(),
+            permission: permission
+          )
+        } catch is SubscriptionGoneError {
+          // Registering counts as this foreground's session.
+          try await replaceGoneSubscription(credential: credential)
+          return
+        }
         sessionTracker.markSessionRecorded()
         rememberPermissionSynced(permission)
       } else if permissionChanged {
@@ -1376,7 +1438,7 @@ public actor ComRaid {
       subscriptionCredential: credential,
       permission: permission
     )
-    credentials.save(subscriptionId: result.subscriptionId, credential: result.credential)
+    await storeRegistration(subscriptionId: result.subscriptionId, credential: result.credential, in: credentials)
     rememberPermissionSynced(permission)
   }
 
