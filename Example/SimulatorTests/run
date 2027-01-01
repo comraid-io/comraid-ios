@@ -61,7 +61,9 @@ def build_and_allow_notifications(simulator, build_dir):
              "COMRAID_APP_ID=cr_app_simulator_test", "COMRAID_API_BASE_URL=http://localhost:9"],
             cwd=EXAMPLE, stdout=out, stderr=subprocess.STDOUT).returncode
     if code != 0:
-        print("\n".join(log.read_text().splitlines()[-60:]))
+        lines = log.read_text(errors="replace").splitlines()
+        errors = [line for line in lines if "error:" in line]
+        print("\n".join(errors[:20] or lines[-40:]))
         sys.exit(f"Building the example or allowing notifications failed. Full log: {log}")
 
 
