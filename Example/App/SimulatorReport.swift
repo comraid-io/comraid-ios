@@ -23,10 +23,18 @@ enum SimulatorReport {
       let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("report.json")
       while true {
-        let shown = await UNUserNotificationCenter.current().deliveredNotifications()
-        let report = Report(visible: shown.map(\.request.content.title), log: EventLog.lines)
+        let report = Report(visible: await shownTitles(), log: EventLog.lines)
         try? JSONEncoder().encode(report).write(to: file, options: .atomic)
         try? await Task.sleep(nanoseconds: 300_000_000)
+      }
+    }
+  }
+
+  /// Completion handler, because `UNNotification` is not Sendable: only the titles cross over.
+  private static func shownTitles() async -> [String] {
+    await withCheckedContinuation { continuation in
+      UNUserNotificationCenter.current().getDeliveredNotifications { @Sendable notifications in
+        continuation.resume(returning: notifications.map(\.request.content.title))
       }
     }
   }
