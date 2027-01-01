@@ -29,6 +29,13 @@
 			remoteGlobalIDString = C0DE00000000000000000132;
 			remoteInfo = CountdownWidget;
 		};
+		C0DE00000000000000000204 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C0DE00000000000000000060 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C0DE00000000000000000031;
+			remoteInfo = ComRaidExample;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -57,6 +64,7 @@
 		C0DE00000000000000000018 /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		C0DE00000000000000000112 /* CountdownWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CountdownWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0DE00000000000000000116 /* CountdownWidget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "CountdownWidget-Info.plist"; sourceTree = "<group>"; };
+		C0DE00000000000000000212 /* SimulatorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SimulatorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -64,6 +72,7 @@
 		C0DE00000000000000000022 /* NotificationService */ = {isa = PBXFileSystemSynchronizedRootGroup; path = NotificationService; sourceTree = "<group>"; };
 		C0DE00000000000000000023 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		C0DE00000000000000000122 /* CountdownWidget */ = {isa = PBXFileSystemSynchronizedRootGroup; path = CountdownWidget; sourceTree = "<group>"; };
+		C0DE00000000000000000222 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; name = SimulatorTests; path = SimulatorTests/UITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -101,6 +110,7 @@
 				C0DE00000000000000000022 /* NotificationService */,
 				C0DE00000000000000000122 /* CountdownWidget */,
 				C0DE00000000000000000023 /* Shared */,
+				C0DE00000000000000000222 /* UITests */,
 				C0DE00000000000000000051 /* Config */,
 				C0DE00000000000000000052 /* Products */,
 			);
@@ -126,6 +136,7 @@
 				C0DE00000000000000000011 /* ComRaidExample.app */,
 				C0DE00000000000000000012 /* NotificationService.appex */,
 				C0DE00000000000000000112 /* CountdownWidget.appex */,
+				C0DE00000000000000000212 /* SimulatorTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -205,6 +216,25 @@
 			productReference = C0DE00000000000000000112 /* CountdownWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		C0DE00000000000000000232 /* SimulatorTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0DE00000000000000000294 /* Build configuration list for PBXNativeTarget "SimulatorTests" */;
+			buildPhases = (
+				C0DE00000000000000000245 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C0DE00000000000000000207 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C0DE00000000000000000222 /* UITests */,
+			);
+			name = SimulatorTests;
+			productName = SimulatorTests;
+			productReference = C0DE00000000000000000212 /* SimulatorTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -235,6 +265,7 @@
 				C0DE00000000000000000031 /* ComRaidExample */,
 				C0DE00000000000000000032 /* NotificationService */,
 				C0DE00000000000000000132 /* CountdownWidget */,
+				C0DE00000000000000000232 /* SimulatorTests */,
 			);
 		};
 /* End PBXProject section */
@@ -271,6 +302,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C0DE00000000000000000245 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -283,6 +321,11 @@
 			isa = PBXTargetDependency;
 			target = C0DE00000000000000000132 /* CountdownWidget */;
 			targetProxy = C0DE00000000000000000104 /* PBXContainerItemProxy */;
+		};
+		C0DE00000000000000000207 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C0DE00000000000000000031 /* ComRaidExample */;
+			targetProxy = C0DE00000000000000000204 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -408,6 +451,28 @@
 			};
 			name = Release;
 		};
+		C0DE00000000000000000287 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.comraid.example.ios.SimulatorTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = ComRaidExample;
+			};
+			name = Debug;
+		};
+		C0DE00000000000000000288 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.comraid.example.ios.SimulatorTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = ComRaidExample;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -443,6 +508,15 @@
 			buildConfigurations = (
 				C0DE00000000000000000187 /* Debug */,
 				C0DE00000000000000000188 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C0DE00000000000000000294 /* Build configuration list for PBXNativeTarget "SimulatorTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0DE00000000000000000287 /* Debug */,
+				C0DE00000000000000000288 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

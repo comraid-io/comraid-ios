@@ -6,6 +6,7 @@ enum LocalNotificationPayload {
     var info = notification.userInfo.filter { key, _ in
       key != "cr_delivery_id" && key != "cr_attribution_token"
     }
+    info[PushPayload.sdkCreatedKey] = "true"
     info["cr_title"] = notification.title
     info["cr_body"] = notification.body
     if let subtitle = notification.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines),

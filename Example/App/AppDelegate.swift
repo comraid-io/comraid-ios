@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
   ) -> Bool {
     // Set before launch finishes, or the tap that cold-started the app is lost.
     UNUserNotificationCenter.current().delegate = self
+    SimulatorReport.start()
     AppModel.shared.start()
     return true
   }
@@ -46,7 +47,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     nonisolated(unsafe) let payload = userInfo
     await ComRaid.shared.handleRemoteNotification(userInfo: payload, appInForeground: foreground)
 
-    // Nothing shows a Data-only Notification unless the app does. The example always shows it.
+    // Nothing shows a Data-only Notification unless the app does. While the app is open that is up to
+    // the foreground handler; otherwise the example always shows it.
+    if foreground { return .newData }
     let data = userInfo.reduce(into: [String: String]()) { result, entry in
       if let key = entry.key as? String, let value = entry.value as? String { result[key] = value }
     }
@@ -72,15 +75,6 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
   ) async -> UNNotificationPresentationOptions {
     await AppModel.shared.ready()
     nonisolated(unsafe) let userInfo = notification.request.content.userInfo
-    // A Data-only Notification promoted with `presentNotification` comes back through here:
-    // it was already handled on receive, so only show it.
-    if notification.request.identifier.hasPrefix("comraid.present.") {
-      return [.banner, .list, .sound]
-    }
-    // A Local notification (timer or schedule) is not a push: just show it.
-    if !(notification.request.trigger is UNPushNotificationTrigger) {
-      return [.banner, .list, .sound]
-    }
     await ComRaid.shared.handleRemoteNotification(userInfo: userInfo, appInForeground: true)
     return await ComRaid.shared.presentationOptions(for: userInfo)
   }

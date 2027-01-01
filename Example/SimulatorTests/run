@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Sends pushes to the example app while it is open and checks what shows.
+
+    Example/SimulatorTests/run
+
+Builds the app, creates a new iPhone simulator, allows notifications, runs every scenario and deletes
+the simulator. Needs Xcode only: no server, Apple account or Provider credentials. `simctl push` stands
+in for APNs, so the ComRaid server, APNs and the Notification Service Extension are not tested, and
+neither is a Data-only Notification, which `simctl` refuses.
+
+Set COMRAID_TEST_BUILD_DIR to keep the build between runs.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+EXAMPLE = Path(__file__).resolve().parent.parent
+APP = "io.comraid.example.ios"
+
+# name, foregroundChoice, foregroundSetting, payload, Notifications shown, handler runs
+SCENARIOS = [
+    ("no handler, not set: shows", "noHandler", "notSet", "alert", 1, 0),
+    ("no handler, false: hidden", "noHandler", "off", "alert", 0, 0),
+    ("handler ignores it, not set: hidden", "ignore", "notSet", "alert", 0, 1),
+    ("handler ignores it, true: shows", "ignore", "on", "alert", 1, 1),
+    ("handler presents it, not set: one", "show", "notSet", "alert", 1, 1),
+    ("handler presents it, true: still one", "show", "on", "alert", 1, 1),
+    ("handler presents it, false: one", "show", "off", "alert-actions", 1, 1),
+    ("handler shows a Local notification, false: one", "local", "off", "alert", 1, 1),
+    ("Local notification, false: shows, handler not run", "ignore", "off", None, 1, 0),
+]
+
+
+def sh(*args, **kwargs):
+    return subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE, **kwargs).stdout.strip()
+
+
+def create_simulator():
+    """The newest iPhone on the newest installed iOS."""
+    runtimes = json.loads(sh("xcrun", "simctl", "list", "runtimes", "available", "-j"))["runtimes"]
+    ios = [r for r in runtimes if r.get("platform", "iOS") == "iOS" and "iOS" in r["name"]]
+    if not ios:
+        sys.exit("No iOS simulator runtime is installed.")
+    runtime = max(ios, key=lambda r: [int(n) for n in r["version"].split(".")])
+    phone = [d for d in runtime["supportedDeviceTypes"] if d["name"].startswith("iPhone")][0]
+    print(f"Simulator: {phone['name']}, {runtime['name']}", flush=True)
+    return sh("xcrun", "simctl", "create", "comraid-example-test", phone["identifier"], runtime["identifier"])
+
+
+def build_and_allow_notifications(simulator, build_dir):
+    log = Path(build_dir) / "xcodebuild.log"
+    with open(log, "w") as out:
+        code = subprocess.run(
+            ["xcodebuild", "test", "-project", "ComRaidExample.xcodeproj", "-scheme", "SimulatorTests",
+             "-destination", f"id={simulator}", "-derivedDataPath", build_dir,
+             # Works without Config/Local.xcconfig. Nothing listens there, so nothing leaves the Mac.
+             "COMRAID_APP_ID=cr_app_simulator_test", "COMRAID_API_BASE_URL=http://localhost:9"],
+            cwd=EXAMPLE, stdout=out, stderr=subprocess.STDOUT).returncode
+    if code != 0:
+        print("\n".join(log.read_text().splitlines()[-60:]))
+        sys.exit(f"Building the example or allowing notifications failed. Full log: {log}")
+
+
+def read_report(path):
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+
+def wait_for(condition, timeout):
+    end = time.time() + timeout
+    while time.time() < end:
+        if condition():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def run_scenario(simulator, report_path, scenario):
+    name, choice, setting, payload, shown, runs = scenario
+    subprocess.run(["xcrun", "simctl", "terminate", simulator, APP], capture_output=True)
+    report_path.unlink(missing_ok=True)
+    args = ["-simulatorReport", "YES", "-foregroundChoice", choice, "-foregroundSetting", setting]
+    if payload is None:
+        args += ["-showLocalAtLaunch", "YES"]
+    sh("xcrun", "simctl", "launch", simulator, APP, *args)
+
+    def started():
+        report = read_report(report_path)
+        return report and any("configured, API" in line for line in report["log"])
+
+    if not wait_for(started, 30):
+        return f"the app did not start: {read_report(report_path)}"
+    time.sleep(1)  # the listeners are added right after that line
+    if payload:
+        sh("xcrun", "simctl", "push", simulator, APP, str(EXAMPLE / "Payloads" / f"{payload}.apns"))
+
+    def outcome():
+        report = read_report(report_path) or {"visible": [], "log": []}
+        return len(report["visible"]), sum("received (foreground)" in line for line in report["log"])
+
+    wait_for(lambda: outcome() == (shown, runs), 15)
+    # Then make sure it stays that way: a second Notification or handler run would come a little later.
+    time.sleep(4)
+    if outcome() == (shown, runs):
+        return None
+    report = json.dumps(read_report(report_path), indent=2)
+    return f"expected {shown} shown and {runs} handler runs, got {outcome()[0]} and {outcome()[1]}\n{report}"
+
+
+def main():
+    with tempfile.TemporaryDirectory() as temporary:
+        build_dir = os.environ.get("COMRAID_TEST_BUILD_DIR") or temporary
+        os.makedirs(build_dir, exist_ok=True)
+        simulator = create_simulator()
+        failed = 0
+        try:
+            sh("xcrun", "simctl", "bootstatus", simulator, "-b")
+            build_and_allow_notifications(simulator, build_dir)
+            container = sh("xcrun", "simctl", "get_app_container", simulator, APP, "data")
+            report_path = Path(container) / "Documents" / "report.json"
+            for scenario in SCENARIOS:
+                problem = run_scenario(simulator, report_path, scenario)
+                print(("FAIL  " if problem else "ok    ") + scenario[0] + (f"\n{problem}" if problem else ""), flush=True)
+                failed += problem is not None
+        finally:
+            subprocess.run(["xcrun", "simctl", "delete", simulator], capture_output=True)
+    print(f"{len(SCENARIOS) - failed} of {len(SCENARIOS)} scenarios passed")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

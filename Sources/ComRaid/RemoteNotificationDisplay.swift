@@ -13,6 +13,7 @@ public enum RemoteNotificationDisplay {
   static let ackFlushTimeout: TimeInterval = 5
   static let imageMaxBytes = 5 * 1024 * 1024
 
+  /// Content for a copy the SDK posts itself, marked so that it is not taken for a new push.
   public static func content(from data: [String: String]) -> UNMutableNotificationContent {
     let display = PushPayload.display(data)
     let content = UNMutableNotificationContent()
@@ -21,7 +22,7 @@ public enum RemoteNotificationDisplay {
     if let subtitle = display.subtitle {
       content.subtitle = subtitle
     }
-    content.userInfo = data
+    content.userInfo = data.merging([PushPayload.sdkCreatedKey: "true"]) { _, new in new }
     content.sound = sound(named: display.sound)
     if let badge = display.badge {
       content.badge = NSNumber(value: badge)
@@ -264,7 +265,12 @@ public enum RemoteNotificationDisplay {
     let deliveryId = data["cr_delivery_id"]?.trimmingCharacters(in: .whitespacesAndNewlines)
     let identifier = (deliveryId?.isEmpty == false ? deliveryId! : UUID().uuidString)
     try await notificationCenter.add(
-      UNNotificationRequest(identifier: "comraid.present.\(identifier)", content: content, trigger: nil)
+      UNNotificationRequest(identifier: presentedIdentifier(deliveryId: identifier), content: content, trigger: nil)
     )
+  }
+
+  /// One identifier per Delivery, so presenting it again replaces the earlier copy.
+  static func presentedIdentifier(deliveryId: String) -> String {
+    "comraid.present.\(deliveryId)"
   }
 }

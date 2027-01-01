@@ -21,6 +21,10 @@ final class RemoteReceiveHub: @unchecked Sendable {
   private var initialNotification: RemoteMessageEvent?
   private var initialNotificationConsumed = false
   private var backgroundHandlerRegistered = false
+  /// Listeners a wrapper attached to forward events. They do not count as a developer's handler.
+  private var wrapperListeners: Set<UUID> = []
+  /// Set by a wrapper while its own developer has a foreground handler (React Native `onMessage`).
+  private var wrapperHandlerRegistered = false
 
   init() {}
 
@@ -33,17 +37,39 @@ final class RemoteReceiveHub: @unchecked Sendable {
       initialNotification = nil
       initialNotificationConsumed = false
       backgroundHandlerRegistered = false
+      wrapperListeners.removeAll()
+      wrapperHandlerRegistered = false
     }
   }
 
-  func addForegroundMessageListener(_ listener: @escaping RemoteMessageListener) -> ComRaidListenerToken {
+  func addForegroundMessageListener(
+    isHandler: Bool = true,
+    _ listener: @escaping RemoteMessageListener
+  ) -> ComRaidListenerToken {
     let token = ComRaidListenerToken()
-    lock.withLock { foregroundListeners[token.id] = listener }
+    lock.withLock {
+      if !isHandler { wrapperListeners.insert(token.id) }
+      foregroundListeners[token.id] = listener
+    }
     return token
   }
 
   func removeForegroundMessageListener(_ token: ComRaidListenerToken) {
-    lock.withLock { _ = foregroundListeners.removeValue(forKey: token.id) }
+    lock.withLock {
+      foregroundListeners.removeValue(forKey: token.id)
+      wrapperListeners.remove(token.id)
+    }
+  }
+
+  func setWrapperHandlerRegistered(_ registered: Bool) {
+    lock.withLock { wrapperHandlerRegistered = registered }
+  }
+
+  /// Whether a developer's foreground handler is attached.
+  func hasForegroundHandler() -> Bool {
+    lock.withLock {
+      wrapperHandlerRegistered || foregroundListeners.keys.contains { !wrapperListeners.contains($0) }
+    }
   }
 
   func addBackgroundMessageListener(_ listener: @escaping RemoteMessageListener) -> ComRaidListenerToken {

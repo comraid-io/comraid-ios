@@ -34,7 +34,13 @@ final class AppModel: ObservableObject {
   @Published var timerState: ComRaidTimer.State?
   @Published var reminderPending = false
 
+  @Published private(set) var foregroundChoice = ForegroundPreferences.choice
+  @Published private(set) var foregroundSetting = ForegroundPreferences.setting
+  /// The push shown in the example's own popup, or nil.
+  @Published var popup: RemoteMessageEvent?
+
   private var setup: Task<Void, Never>?
+  private var foregroundListener: ComRaidListenerToken?
 
   /// Configure the SDK and attach listeners. Called once, at launch.
   func start() {
@@ -52,7 +58,12 @@ final class AppModel: ObservableObject {
   private func configure() async {
     do {
       try await ComRaid.shared.configure(
-        .init(appId: LocalConfig.appId, apiBaseURL: LocalConfig.apiBaseURL, storageSuiteName: appGroup)
+        .init(
+          appId: LocalConfig.appId,
+          apiBaseURL: LocalConfig.apiBaseURL,
+          storageSuiteName: appGroup,
+          displayForegroundNotifications: foregroundSetting.value
+        )
       )
       EventLog.add("configured, API \(LocalConfig.apiBaseURL.absoluteString)")
       configured = true
@@ -61,10 +72,8 @@ final class AppModel: ObservableObject {
       return
     }
 
+    await applyForegroundHandler()
     // Listeners are called off the main thread.
-    await ComRaid.shared.addForegroundMessageListener { event in
-      Task { @MainActor in AppModel.shared.received(event, foreground: true) }
-    }
     await ComRaid.shared.addBackgroundMessageListener { event in
       Task { @MainActor in AppModel.shared.received(event, foreground: false) }
     }
@@ -79,10 +88,80 @@ final class AppModel: ObservableObject {
     }
 
     await refresh()
+    if UserDefaults.standard.bool(forKey: "showLocalAtLaunch") {
+      // A separate task: the SDK calls wait for this setup to finish.
+      Task { await showWithButtons() }
+    }
     // APNs tokens can change, so ask again on every launch once permission is granted.
     if permission == ComRaidAuthorizationStatus.authorized.rawValue {
       UIApplication.shared.registerForRemoteNotifications()
     }
+  }
+
+  // MARK: Pushes that arrive while the app is open
+
+  /// Adding a foreground listener means the app decides what to show, so "No handler" adds none.
+  private func applyForegroundHandler() async {
+    if let foregroundListener { await ComRaid.shared.removeForegroundMessageListener(foregroundListener) }
+    foregroundListener = nil
+    let choice = foregroundChoice
+    guard choice != .noHandler else { return }
+    foregroundListener = await ComRaid.shared.addForegroundMessageListener { event in
+      Task { @MainActor in await AppModel.shared.handle(event, choice: choice) }
+    }
+  }
+
+  private func handle(_ event: RemoteMessageEvent, choice: ForegroundChoice) async {
+    received(event, foreground: true)
+    switch choice {
+    case .show:
+      await run("presentNotification") { try await ComRaid.shared.presentNotification(event) }
+    case .popup:
+      popup = event
+    case .local:
+      await run("presentLocalNotification") {
+        try await ComRaid.shared.presentLocalNotification(
+          .init(id: "example-from-push", title: event.title ?? "New message", body: event.body ?? "Open the app")
+        )
+      }
+    case .ignore, .noHandler:
+      break
+    }
+  }
+
+  func setForegroundChoice(_ choice: ForegroundChoice) async {
+    foregroundChoice = choice
+    ForegroundPreferences.choice = choice
+    await ready()
+    await applyForegroundHandler()
+    EventLog.add("foreground handler: \(choice.label)")
+  }
+
+  /// A real app calls `configure` once. The example repeats it so you can try each value.
+  func setForegroundSetting(_ setting: ForegroundSetting) async {
+    foregroundSetting = setting
+    ForegroundPreferences.setting = setting
+    await run("displayForegroundNotifications: \(setting.label)") {
+      try await ComRaid.shared.configure(
+        .init(
+          appId: LocalConfig.appId,
+          apiBaseURL: LocalConfig.apiBaseURL,
+          storageSuiteName: appGroup,
+          displayForegroundNotifications: setting.value
+        )
+      )
+    }
+    // `configure` starts without an APNs token.
+    if notificationsEnabled { UIApplication.shared.registerForRemoteNotifications() }
+  }
+
+  /// The SDK cannot see a tap in the app's own UI, so the app reports it as opened.
+  func openPopup() async {
+    guard let event = popup else { return }
+    popup = nil
+    guard let deliveryId = event.deliveryId, let token = event.attributionToken else { return }
+    _ = await ComRaid.shared.acknowledgeOpened(deliveryId: deliveryId, attributionToken: token)
+    EventLog.add("acknowledgeOpened: from the popup")
   }
 
   // MARK: Actions

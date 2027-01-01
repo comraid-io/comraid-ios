@@ -70,7 +70,7 @@ Throws `ComRaidError.invalidConfiguration` when `appId` is blank (does not crash
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `configuration` | `ComRaidConfiguration` | `appId` (`cr_app_…`), optional `apiBaseURL` (default `https://api.comraid.io`), optional `apnsEnvironment` (overrides detection from the provisioning profile; omitted → detected), optional `storageSuiteName`, optional `displayForegroundNotifications` (default `true`) |
+| `configuration` | `ComRaidConfiguration` | `appId` (`cr_app_…`), optional `apiBaseURL` (default `https://api.comraid.io`), optional `apnsEnvironment` (overrides detection from the provisioning profile; omitted → detected), optional `storageSuiteName`, optional `displayForegroundNotifications` (`Bool?`, default not set; see [`addForegroundMessageListener`](#addforegroundmessagelistener)) |
 
 **Returns:** `Void`
 
@@ -297,7 +297,7 @@ API `content.push.deep_link` arrives as `cr_deep_link` in `userInfo`. Read it in
 func handleRemoteNotification(userInfo: [AnyHashable: Any], appInForeground: Bool = true) async
 ```
 
-Registers action categories from `cr_*` payload keys, enqueues a delivered ACK, and notifies foreground/background receive listeners.
+Registers action categories from `cr_*` payload keys, enqueues a delivered ACK, and notifies foreground/background receive listeners. `presentNotification` copies and Local notifications also come back through your notification delegate; the SDK recognises them and does nothing here, so pass everything on.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -312,7 +312,7 @@ Registers action categories from `cr_*` payload keys, enqueues a delivered ACK, 
 func presentationOptions(for userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions
 ```
 
-Options for `userNotificationCenter(_:willPresent:…)`. Data-only never presents; non–data-only follows `displayForegroundNotifications`.
+Options for `userNotificationCenter(_:willPresent:…)`. Call it after `handleRemoteNotification`. Data-only never presents; otherwise the table under [`addForegroundMessageListener`](#addforegroundmessagelistener) applies. `presentNotification` copies and Local notifications always present.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -402,6 +402,23 @@ Posts a local tray item from title/body/actions (optional promotion). Requires a
 | `event` / `data` | `RemoteMessageEvent` / `[String: String]` | Message to present |
 
 **Returns:** `Void`
+
+#### `addForegroundMessageListener`
+
+Runs only while the app is open. Once you add it, you decide what to show: call `presentNotification`, show your own UI, or do nothing. `displayForegroundNotifications` in the configuration overrides that:
+
+| `displayForegroundNotifications` | No foreground listener | With a foreground listener |
+|---|---|---|
+| Not set (`nil`, default) | Shows | Your listener decides |
+| `true` | Shows | Shows, and your listener runs |
+| `false` | Hidden | Hidden, and your listener runs |
+
+- `presentNotification` and Local notifications show whatever the setting is. Showing the same Delivery twice leaves one Notification.
+- A Data-only Notification never shows by itself. It reaches your listener, which can show it.
+- A Notification your listener ignores still counts as Delivered. If you show your own UI, report a tap with `acknowledgeOpened`.
+- Removing your last foreground listener brings automatic display back.
+- Pushes that arrive while the app is closed or in the background are not affected.
+- If another library owns your `UNUserNotificationCenterDelegate` and does not call `presentationOptions(for:)`, that library decides instead.
 
 #### `addForegroundMessageListener` / `addBackgroundMessageListener` / `addNotificationOpenedListener` / `addTokenRefreshListener`
 
