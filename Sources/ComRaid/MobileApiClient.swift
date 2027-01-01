@@ -64,13 +64,13 @@ struct MobileApiClient: Sendable {
       payload["jwt"] = jwt
     }
     let response = try await post(path: "/mobile/subscriptions/\(subscriptionId)/login", payload: payload)
-    try requireSuccess(response, expected: [200])
+    try requireSubscriptionSuccess(response, expected: [200])
   }
 
   func logout(subscriptionId: String, credential: String) async throws {
     let payload: [String: Any] = ["subscription_credential": credential]
     let response = try await post(path: "/mobile/subscriptions/\(subscriptionId)/logout", payload: payload)
-    try requireSuccess(response, expected: [200])
+    try requireSubscriptionSuccess(response, expected: [200])
   }
 
   func optOut(subscriptionId: String, credential: String, channel: String) async throws {
@@ -187,7 +187,7 @@ struct MobileApiClient: Sendable {
     putDeviceFields(&payload, properties)
     putPermissionFields(&payload, permission)
     let response = try await post(path: "/mobile/subscriptions/\(subscriptionId)/session", payload: payload)
-    try requireSuccess(response, expected: [200])
+    try requireSubscriptionSuccess(response, expected: [200])
   }
 
   private func putPermissionFields(_ payload: inout [String: Any], _ permission: NotificationPermissionSnapshot?) {
@@ -287,6 +287,22 @@ struct MobileApiClient: Sendable {
     }
   }
 
+  /// Like `requireSuccess`, but tells apart a Subscription that is no longer Active, for example after your
+  /// server detached this device. Identity verification errors (`jwt_*`) and refusals (403) are not this case.
+  private func requireSubscriptionSuccess(_ response: HttpResponse, expected: Set<Int>) throws {
+    do {
+      try requireSuccess(response, expected: expected)
+    } catch let error as ComRaidError {
+      let code = (try? jsonObject(response.body)).flatMap { ($0["error"] as? [String: Any])?["code"] as? String }
+      switch (response.statusCode, code) {
+      case (401, "unauthorized"), (404, "not_found"), (409, "subscription_inactive"):
+        throw SubscriptionGoneError(publicError: error)
+      default:
+        throw error
+      }
+    }
+  }
+
   private func jsonObject(_ data: Data) throws -> [String: Any] {
     guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
       throw ComRaidError.apiError("Invalid JSON response")
@@ -300,6 +316,12 @@ struct MobileApiClient: Sendable {
     }
     return value
   }
+}
+
+/// The server no longer accepts the stored Subscription; a fresh one can replace it. Never leaves the SDK:
+/// callers see `publicError`.
+struct SubscriptionGoneError: Error {
+  let publicError: ComRaidError
 }
 
 /// Outcome of a Live activity request that did not succeed.
